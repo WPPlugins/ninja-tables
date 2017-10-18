@@ -380,10 +380,15 @@ class NinjaTablesAdmin {
 		$data = array();
 
 		foreach ( $header as $item ) {
-			$header = strip_tags($header);
-			$header = strtolower( preg_replace( '/[\W]+/', '',trim( $header ) ) );
-			
-			$data[] = $header;
+			$item = strip_tags($item);
+			$item = strtolower( preg_replace( '/[\W]+/', '',trim( $item ) ) );
+			$key = sanitize_title($item);
+			$counter = 0;
+			while (isset($data[$key])) {
+				$key = $key.'_'.$counter+1;
+				$counter++;
+			}
+			$data[$key] = $item;
 		}
 
 		return ninja_table_renameDuplicateValues( $data );
