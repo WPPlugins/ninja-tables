@@ -2,10 +2,10 @@
 Contributors: techjewel, adreastrian
 Donate link: https://paypal.me/zalam
 Tags:  WordPress tables Plugin, wp tables, data tables, datatables plugin, tables plugin, tables from csv, footables, responsive tables,bootstrap table,symmetric ui table, ninja tables, bootstrap4 table, colorful table, footables for WordPress
-Requires at least: 4.5
+Requires at least: 4.0
 Requires PHP: 5.3 or greater
 Tested up to: 4.8
-Stable tag: 1.1.3
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,10 @@ NinjaTables is the most beginner friendly and fastest WordPress Tables plugin av
 9. Black Color Table View in Frontend
 
 == Changelog ==
+
+= 1.2.0 =
+* Improve speed
+* Support for WP latest version
 
 = 1.1.3 =
 * Improve TablePress Import

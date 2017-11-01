@@ -665,15 +665,15 @@ class NinjaTablesAdmin {
 			$query->search( $search, [ 'value' ] );
 		}
 
-		$query = $query->take( $perPage )
+		$data = $query->take( $perPage )
 		               ->skip( $skip )
-		               ->orderBy( 'id', 'desc' );
-
-		$total    = $query->count();
-		$data     = $query->get();
+		               ->orderBy( 'id', 'desc' )
+						->get();
+		
+		$total    = ninja_tables_DbTable()->where( 'table_id', $tableId )->count();
+		
 		$response = [];
-
-
+		
 		foreach ( $data as $item ) {
 			$response[] = array(
 				'id'     => $item->id,
@@ -704,12 +704,14 @@ class NinjaTablesAdmin {
 		$attributes = array(
 			'table_id'  => $tableId,
 			'attribute' => 'value',
-			'value'     => json_encode( $formattedRow, true )
+			'value'     => json_encode( $formattedRow, true ),
+			'updated_at' => date('Y-m-d H:i:s')
 		);
 
 		if ( $id = intval( $_REQUEST['id'] ) ) {
 			ninja_tables_DbTable()->where( 'id', $id )->update( $attributes );
 		} else {
+			$attributes['created_at'] = date('Y-m-d H:i:s');
 			$insertId = ninja_tables_DbTable()->insert( $attributes );
 			$id       = $insertId;
 		}
