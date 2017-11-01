@@ -248,7 +248,6 @@ trait ModelTrait {
 			unset($this->statements['offset']);
 			$this->select(['COUNT(*)']);
 			$statement = $this->prepare();
-			$this->setLastQueryInfo();
 			$this->statements = $oldStatements;
 		} 
 		else if ($type == 'max') {

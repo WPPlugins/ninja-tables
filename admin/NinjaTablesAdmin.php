@@ -323,9 +323,10 @@ class NinjaTablesAdmin {
             } else {
                 $header = array();
                 for ( $i = 0; $i < count( $rows ); $i ++ ) {
-                    $header[] = 'header-' . $i;
+                    $header[] = 'header-' . $i+1;
                 }
             }
+            
             
             $rows = array_reverse($rows);
             
@@ -390,7 +391,7 @@ class NinjaTablesAdmin {
 			}
 			$data[$key] = $item;
 		}
-
+		
 		return ninja_table_renameDuplicateValues( $data );
 	}
 
@@ -491,6 +492,7 @@ class NinjaTablesAdmin {
 	}
 
 	private function storeTableConfigWhenImporting( $tableId, $header ) {
+		
 		$header = array_combine( ninja_table_renameDuplicateValues(
 			$this->formatHeader( $header )
 		), $header );

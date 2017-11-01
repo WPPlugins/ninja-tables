@@ -5,7 +5,7 @@ Tags:  WordPress tables Plugin, wp tables, data tables, datatables plugin, table
 Requires at least: 4.5
 Requires PHP: 5.3 or greater
 Tested up to: 4.8
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -108,6 +108,10 @@ NinjaTables is the most beginner friendly and fastest WordPress Tables plugin av
 9. Black Color Table View in Frontend
 
 == Changelog ==
+
+= 1.1.3 =
+* Improve TablePress Import
+* Add Support for older WP versions
 
 = 1.1.0 =
 * Added contextual Tutorial link.
