@@ -109,6 +109,7 @@ class NinjaTablesAdmin {
 			25 );
 
 		if ( current_user_can( $capability ) ) {
+		    
 			$submenu['ninja_tables'][] = array(
 				__( 'All Tables', 'ninja-tables' ),
 				$capability,
@@ -124,6 +125,14 @@ class NinjaTablesAdmin {
 				$capability,
 				'admin.php?page=ninja_tables#/tools'
 			);
+			if(!defined('NINJATABLESPRO')) {
+				$submenu['ninja_tables'][] = array(
+					__( 'Get Pro', 'ninja-tables' ),
+					$capability,
+					'https://wpmanageninja.com/downloads/ninja-tables-pro-add-on/?utm_source=ninja-tables&utm_medium=wp&utm_campaign=wp_plugin&utm_term=upgrade_menu'
+				);
+			}
+			
 			$submenu['ninja_tables'][] = array(
 				__( 'Help', 'ninja-tables' ),
 				$capability,
@@ -159,13 +168,11 @@ class NinjaTablesAdmin {
 			wp_enqueue_editor();
 			wp_enqueue_media();
 		}
-
-		wp_enqueue_style( 'wp-color-picker' );
 		
 		wp_enqueue_script(
 			$this->plugin_name,
 			plugin_dir_url( __DIR__ ) . "assets/js/ninja-tables-admin.js",
-			array( 'jquery', 'wp-color-picker' ),
+			array( 'jquery' ),
 			$this->version,
 			false
 		);
@@ -193,6 +200,11 @@ class NinjaTablesAdmin {
             'isInstalled' => $isInstalled,
             'hasPro' => defined('NINJATABLESPRO')
 		) );
+        
+        // Elementor plugin have a bug where they throw error to parse #url, and I really don't know why they want to parse
+        // other plugin's page's uri. They should fix it.
+        // For now I am de-registering their script in ninja-table admin pages.
+        wp_deregister_script('elementor-admin-app');
 	}
 
 	public function enqueue_data_tables_scripts() {
@@ -304,7 +316,7 @@ class NinjaTablesAdmin {
 
 	public function importTable() {
 		$format = $_REQUEST['format'];
-
+		
 		if ( $format == 'csv' ) {
 			$this->uploadTableCsv();
 		} elseif ( $format == 'json' ) {
@@ -499,8 +511,8 @@ class NinjaTablesAdmin {
 		if ( $rows = $content['rows'] ) {
 			$header = array_map( function ( $column ) {
 				return $column['key'];
-			}, $content['columns'] );
-
+            }, $content['columns'] );
+            
 			$this->insertDataToTable( $tableId, $rows, $header );
 		}
 
@@ -545,6 +557,7 @@ class NinjaTablesAdmin {
 			'admin' );
 		update_post_meta( $tableId, '_ninja_table_settings',
 			$ninjaTableSettings );
+		ninjaTablesClearTableDataCache($tableId);
 	}
 
 	private function insertDataToTable( $tableId, $values, $header ) {
@@ -558,16 +571,19 @@ class NinjaTablesAdmin {
 			if ( $headerCount == count( $item ) ) {
 				$itemTemp = array_combine( $header, $item );
 			} else {
+                // The item can have less/more entry than the header has.
+                // We have to ensure that the header and values match.
 				$itemTemp = array_combine(
-					$header,
-					array_merge( $item,
-						array_fill_keys(
-							array_diff( array_values( $header ), array_keys( $item ) ),
-							null
-						)
+                    $header,
+                    // We'll get the appropriate values by merging Array1 & Array2
+					array_merge(
+                        // Array1 = Only the entries that the header has.
+                        array_intersect_key($item, array_fill_keys(array_values($header), null)),
+                        // Array2 = The remaining header entries will be blank. 
+						array_fill_keys(array_diff(array_values($header), array_keys($item)), null)
 					)
-				);
-			}
+                );
+            }
 
 			array_push( $data, array(
 				'table_id'   => $tableId,
@@ -575,10 +591,10 @@ class NinjaTablesAdmin {
 				'value'      => json_encode( $itemTemp ),
 				'created_at' => $time,
 				'updated_at' => $time
-			) );
+            ) );
 		}
-
 		ninja_tables_DbTable()->batch_insert( $data );
+		
 	}
 
 	public function getTableSettings() {
@@ -635,6 +651,7 @@ class NinjaTablesAdmin {
 				$formattedTablePreference );
 		}
 
+		ninjaTablesClearTableDataCache($tableId);
 		wp_send_json( array(
 			'message'  => __( 'Successfully updated configuration.',
 				'ninja-tables' ),
@@ -654,18 +671,19 @@ class NinjaTablesAdmin {
 
 	public function deleteTable() {
 		$tableId = intval( $_REQUEST['table_id'] );
-
+        
 		if ( get_post_type( $tableId ) != $this->cpt_name ) {
 			wp_send_json( array(
 				'message' => __( 'Invalid Table to Delete', 'ninja-tables' )
 			), 300 );
 		}
 
-
+        
 		wp_delete_post( $tableId, true );
 		// Delete the post metas
 		delete_post_meta( $tableId, '_ninja_table_columns' );
 		delete_post_meta( $tableId, '_ninja_table_settings' );
+		delete_post_meta( $tableId, '_ninja_table_cache_object' );
 
 		// now delete the data
 		try {
@@ -752,6 +770,7 @@ class NinjaTablesAdmin {
 
 		$item = ninja_tables_DbTable()->find( $id );
 
+		ninjaTablesClearTableDataCache($tableId);
 		wp_send_json( array(
 			'message' => __( 'Successfully saved the data.', 'ninja-tables' ),
 			'item'    => array(
@@ -775,7 +794,8 @@ class NinjaTablesAdmin {
 
 		$query = ninja_tables_DbTable()->where( 'table_id', $tableId )
 		                               ->whereIn( 'id', $ids )->delete();
-
+		
+		ninjaTablesClearTableDataCache($tableId);
 		wp_send_json( array(
 			'message' => __( 'Successfully deleted data.', 'ninja-tables' )
 		), 200 );
@@ -785,13 +805,14 @@ class NinjaTablesAdmin {
 		$tableId = intval( $_REQUEST['table_id'] );
 		$tmpName = $_FILES['file']['tmp_name'];
 
-		$reader = \League\Csv\Reader::createFromFileObject(new SplFileObject($tmpName))->fetchAll();
+		$reader = \League\Csv\Reader::createFromPath($tmpName)
+									->appendStreamFilter('convert.iconv.ISO-8859-1/UTF-8//TRANSLIT')
+									->fetchAll();
 
 		$csvHeader = array_shift( $reader );
 		$csvHeader = array_map( 'esc_attr', $csvHeader );
 
 		$config = get_post_meta( $tableId, '_ninja_table_columns', true );
-
 		if ( ! $config ) {
 			wp_send_json( array(
 				'message' => __( 'Please set table configuration.',
@@ -823,27 +844,17 @@ class NinjaTablesAdmin {
 		foreach ( $reader as $item ) {
 			$itemTemp = array_combine( $header, $item );
 
-			$itemTempJson = json_encode($itemTemp);
-
-			if ($itemTempJson === false) {
-				foreach ($itemTemp as &$value) {
-					$value = mb_convert_encoding($value, "UTF-8");
-				}
-
-				$itemTempJson = json_encode($itemTemp);
-			}
-
 			array_push( $data, array(
 				'table_id'   => $tableId,
 				'attribute'  => 'value',
-				'value'      => $itemTempJson,
+				'value'      => json_encode($itemTemp),
 				'created_at' => $time,
 				'updated_at' => $time
 			) );
 		}
 
 		ninja_tables_DbTable()->batch_insert( $data );
-
+		ninjaTablesClearTableDataCache($tableId);
 		wp_send_json( array(
 			'message' => __( 'Successfully uploaded data.', 'ninja-tables' )
 		) );
@@ -1007,7 +1018,6 @@ class NinjaTablesAdmin {
 	 */
 	public function ninja_table_register_button( $buttons ) {
 		array_push( $buttons, 'ninja_table' );
-
 		return $buttons;
 	}
 	
