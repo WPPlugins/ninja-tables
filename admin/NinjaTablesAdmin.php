@@ -153,9 +153,27 @@ class NinjaTablesAdmin {
 	 * @since    1.0.0
 	 */
 	public function enqueue_styles() {
-		wp_enqueue_style( $this->plugin_name,
-			plugin_dir_url( __DIR__ ) . "assets/css/ninja-tables-admin.css",
-			array(), $this->version, 'all' );
+        $vendorSrc = plugin_dir_url(__DIR__)."assets/css/ninja-tables-vendor.css";
+
+        if (is_rtl()) {
+            $vendorSrc = plugin_dir_url(__DIR__)."assets/css/ninja-tables-vendor-rtl.css";
+        }
+
+        wp_enqueue_style(
+            $this->plugin_name.'-vendor',
+            $vendorSrc,
+            [],
+            $this->version,
+            'all'
+        );
+
+        wp_enqueue_style(
+            $this->plugin_name,
+            plugin_dir_url(__DIR__)."assets/css/ninja-tables-admin.css",
+            array(),
+            $this->version,
+            'all'
+        );
 	}
 
 	/**
@@ -742,7 +760,6 @@ class NinjaTablesAdmin {
 
 	public function storeData() {
 		$tableId = intval( $_REQUEST['table_id'] );
-
 		$row          = $_REQUEST['row'];
 		$formattedRow = array();
 		foreach ( $row as $key => $item ) {
@@ -750,9 +767,9 @@ class NinjaTablesAdmin {
 			$item                 = str_replace( "\'", "'", $item );
 			$item                 = str_replace( '\"', '"', $item );
 			$item                 = str_replace( '\"', '"', $item );
-			$formattedRow[ $key ] = wp_kses( $item, wp_kses_allowed_html( 'post' ) );
+			$formattedRow[ $key ] = wp_kses_post( $item );
 		}
-
+		
 		$attributes = array(
 			'table_id'   => $tableId,
 			'attribute'  => 'value',
