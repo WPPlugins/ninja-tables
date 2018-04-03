@@ -1,7 +1,7 @@
 <?php namespace NinjaTable\TableDrivers;
 
 class NinjaFooTable {
-	public static $version = '2.0.1';
+	public static $version = '2.0.2';
 
 	public static function run( $tableArray ) {
 		self::enqueue_assets();
