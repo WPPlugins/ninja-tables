@@ -249,7 +249,7 @@ class NinjaFooTable {
 			add_action( 'wp_footer', function () use ( $vars, $table_id ) {
 				?>
                 <script type="text/javascript">
-                    window.ninja_footables.tables["table_<?php echo $table_id;?>"] = <?php echo $vars ?>;
+                    window.ninja_footables_tables_<?php echo $table_id;?> = <?php echo $vars ?>;
                 </script>
 				<?php
 			}, 10000 );
