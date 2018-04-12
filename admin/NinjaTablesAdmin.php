@@ -378,17 +378,20 @@ class NinjaTablesAdmin {
 
 			$tableSettings = get_post_meta( $table->ID, '_tablepress_table_options', true );
 
-			$tableSettings = json_decode( $tableSettings, true );
-
+            $tableSettings = json_decode( $tableSettings, true );
+            
 			if ( $tableSettings['table_head'] ) {
 				$header = array_shift( $rows );
 			} else {
-				$header = array();
-				for ( $i = 0; $i < count( $rows ); $i ++ ) {
-					$header[] = 'header-' . $i + 1;
-				}
-			}
+                $header = array();
+                $columnCount = count(array_pop(array_reverse($rows)));
 
+				for ($i = 0; $i < $columnCount; $i++) {
+                    $headerName = 'Ninja Column '.($i+1);
+                    $headerKey = 'ninja_column_'.($i+1);
+					$header[$headerKey] = $headerName;
+				}
+            }
 
 			$rows = array_reverse( $rows );
 
@@ -646,42 +649,48 @@ class NinjaTablesAdmin {
 	public function updateTableSettings() {
 		$tableId = intval( $_REQUEST['table_id'] );
 
-		$rawColumns   = $_REQUEST['columns'];
-		$tableColumns = array();
 		
-		if ( $rawColumns && is_array( $rawColumns ) ) {
-			foreach ( $rawColumns as $column ) {
-				$tableColumns[] = array_map( 'sanitize_text_field', $column );
+
+		$tableColumns = array();
+		if(isset($_REQUEST['columns'])) {
+			$rawColumns   = $_REQUEST['columns'];
+			if ( $rawColumns && is_array( $rawColumns ) ) {
+				foreach ( $rawColumns as $column ) {
+					$tableColumns[] = array_map( 'sanitize_text_field', $column );
+				}
+				update_post_meta( $tableId, '_ninja_table_columns', $tableColumns );
 			}
-			update_post_meta( $tableId, '_ninja_table_columns', $tableColumns );
-		}
+        }
+        
 
-
-		$tablePreference          = $_REQUEST['table_settings'];
+		
 		$formattedTablePreference = array();
-		if ( $tablePreference && is_array( $tablePreference ) ) {
-			foreach ( $tablePreference as $key => $tab_pref ) {
+		if(isset($_REQUEST['table_settings'])) {
+			$tablePreference          = $_REQUEST['table_settings'];
+			if ( $tablePreference && is_array( $tablePreference ) ) {
+				foreach ( $tablePreference as $key => $tab_pref ) {
 
-				if ( $tab_pref == 'false' ) {
-					$tab_pref = false;
+					if ( $tab_pref == 'false' ) {
+						$tab_pref = false;
+					}
+
+					if ( $tab_pref == 'true' ) {
+						$tab_pref = true;
+					}
+
+					if ( is_array( $tab_pref ) ) {
+						$tab_pref = array_map( 'sanitize_text_field', $tab_pref );
+					} else {
+						$tab_pref = sanitize_text_field( $tab_pref );
+					}
+
+					$formattedTablePreference[ $key ] = $tab_pref;
 				}
-
-				if ( $tab_pref == 'true' ) {
-					$tab_pref = true;
-				}
-
-				if ( is_array( $tab_pref ) ) {
-					$tab_pref = array_map( 'sanitize_text_field', $tab_pref );
-				} else {
-					$tab_pref = sanitize_text_field( $tab_pref );
-				}
-
-				$formattedTablePreference[ $key ] = $tab_pref;
+				update_post_meta( $tableId, '_ninja_table_settings',
+					$formattedTablePreference );
 			}
-			update_post_meta( $tableId, '_ninja_table_settings',
-				$formattedTablePreference );
-		}
-
+        }
+        
 		ninjaTablesClearTableDataCache($tableId);
 		wp_send_json( array(
 			'message'  => __( 'Successfully updated configuration.',
@@ -715,7 +724,6 @@ class NinjaTablesAdmin {
 		delete_post_meta( $tableId, '_ninja_table_columns' );
 		delete_post_meta( $tableId, '_ninja_table_settings' );
 		delete_post_meta( $tableId, '_ninja_table_cache_object' );
-
 		// now delete the data
 		try {
 			ninja_tables_DbTable()->where( 'table_id', $tableId )->delete();
@@ -774,22 +782,27 @@ class NinjaTablesAdmin {
 	public function storeData() {
 		$tableId = intval( $_REQUEST['table_id'] );
 		$row          = $_REQUEST['row'];
-		$formattedRow = array();
+        $formattedRow = array();
+
+        add_filter('wp_kses_allowed_html', 'ninjaTablesAllowedHtmlTags');
+
 		foreach ( $row as $key => $item ) {
 			$item                 = str_replace( "\'", "'", $item );
 			$item                 = str_replace( "\'", "'", $item );
 			$item                 = str_replace( '\"', '"', $item );
 			$item                 = str_replace( '\"', '"', $item );
-			$formattedRow[ $key ] = wp_kses_post( $item );
-		}
-		
+		    $formattedRow[ $key ] = wp_kses_post( $item );
+        }
+
+        remove_filter('wp_kses_allowed_html', 'ninjaTablesAllowedHtmlTags');
+
 		$attributes = array(
 			'table_id'   => $tableId,
 			'attribute'  => 'value',
 			'value'      => json_encode( $formattedRow, true ),
 			'updated_at' => date( 'Y-m-d H:i:s' )
-		);
-
+        );
+        
 		if ( $id = intval( $_REQUEST['id'] ) ) {
 			ninja_tables_DbTable()->where( 'id', $id )->update( $attributes );
 		} else {
@@ -801,6 +814,7 @@ class NinjaTablesAdmin {
 		$item = ninja_tables_DbTable()->find( $id );
 
 		ninjaTablesClearTableDataCache($tableId);
+		
 		wp_send_json( array(
 			'message' => __( 'Successfully saved the data.', 'ninja-tables' ),
 			'item'    => array(
