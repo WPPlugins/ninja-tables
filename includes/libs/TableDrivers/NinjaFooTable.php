@@ -220,9 +220,6 @@ class NinjaFooTable {
                    id="footable_<?php echo intval( $table_id ); ?>"
                    class=" foo-table ninja_footable foo_table_<?php echo intval( $table_id ); ?> <?php echo esc_attr( $table_classes ); ?>"><?php do_action( 'ninja_tables_inside_table_render',
 					$table, $table_vars ); ?></table>
-			<?php if ( $renderType == 'legacy_table' ): ?>
-                <div class="footable-loader"><span class="fooicon fooicon-loader"></span></div>
-			<?php endif; ?>
 			<?php do_action( 'ninja_tables_after_table_print', $table ); ?>
         </div>
 		<?php
