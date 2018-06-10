@@ -13,9 +13,9 @@
  *
  * @wordpress-plugin
  * Plugin Name:       Ninja Tables
- * Plugin URI:        https://wpmanageninja.com/plugins/ninja-tables/
+ * Plugin URI:        https://wpmanageninja.com/ninja-tables/
  * Description:       The Easiest & Fastest Responsive Table Plugin on WordPress. Multiple templates, drag-&-drop live table builder, multiple color scheme, and styles.
- * Version:           2.1.2
+ * Version:           2.2.0
  * Author:            WPManageNinja
  * Author URI:        https://wpmanageninja.com/
  * License:           GPL-2.0+
@@ -32,7 +32,7 @@ if (!defined('WPINC')) {
 define('NINJA_TABLES_DIR_URL', plugin_dir_url(__FILE__));
 define('NINJA_TABLES_DIR_PATH', plugin_dir_path(__FILE__));
 define('NINJA_TABLES_PUBLIC_DIR_URL', NINJA_TABLES_DIR_URL.'public/');
-define('NINJA_TABLES_VERSION', '2.1.2');
+define('NINJA_TABLES_VERSION', '2.2.0');
 define('NINJA_TABLES_ASSET_VERSION', '2.1');
 
 /**
@@ -71,7 +71,3 @@ function run_ninja_tables()
 
 // kick off
 run_ninja_tables();
-
-//add_filter('ninja_tables_disable_caching', function ($status) {
-//	return true;
-//});
