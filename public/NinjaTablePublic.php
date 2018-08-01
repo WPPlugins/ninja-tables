@@ -1,4 +1,4 @@
-<?php
+<?php namespace NinjaTable\FrontEnd;
 
 /**
  * The public-facing functionality of the plugin.
@@ -68,17 +68,19 @@ class NinjaTablePublic {
 	{
 		$tableId = intval($_REQUEST['table_id']);
 		$defaultSorting = sanitize_text_field($_REQUEST['default_sorting']);
-		
-		// cache the data
-		$disableCache = apply_filters('ninja_tables_disable_caching', false, $tableId);
-		
+
+        $shouldNotCache = shouldNotCache($tableId);
+
+        // cache the data
+		$disableCache = apply_filters('ninja_tables_disable_caching', $shouldNotCache, $tableId);
+
 		$formatted_data = false;
 		if(!$disableCache) {
 			$formatted_data = get_post_meta($tableId, '_ninja_table_cache_object', true);
 		}
-		
+
 		if(!$formatted_data) {
-			$formatted_data = ninjaTablesGetTablesDataByID($tableId, $defaultSorting);
+			$formatted_data = ninjaTablesGetTablesDataByID($tableId, $defaultSorting, $disableCache);
 		}
 		
 		$formatted_data = apply_filters('ninja_tables_get_public_data', $formatted_data, $tableId);
@@ -91,11 +93,9 @@ class NinjaTablePublic {
 		// register the shortcode 
 		$shortCodeBase = apply_filters('ninja_tables_shortcode_base', 'ninja_tables');
 		add_shortcode( $shortCodeBase, array($this, 'render_ninja_table_shortcode'));
-		
 	}
 	
-	public function render_ninja_table_shortcode($atts) {
-		
+	public function render_ninja_table_shortcode($atts, $content = '') {
 		extract(shortcode_atts(array(
 			'id' => false,
 			'filter' => false
@@ -122,9 +122,10 @@ class NinjaTablePublic {
 		    'table_id' => $table_id,
 			'columns' => $tableColumns,
 			'settings' => $tableSettings,
-			'table' => $table
+			'table' => $table,
+			'content' => $content
 		);
-
+		
 		$tableArray = apply_filters('ninja_table_js_config', $tableArray, $filter);
 		
 		ob_start();

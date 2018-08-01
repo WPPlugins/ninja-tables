@@ -1,5 +1,7 @@
 <?php namespace NinjaTable\TableDrivers;
 
+use NinjaTables\Classes\ArrayHelper;
+
 class NinjaFooTable {
 	public static $version = NINJA_TABLES_VERSION;
 
@@ -10,7 +12,7 @@ class NinjaFooTable {
 		if ( is_rtl() ) {
 			$styleSrc = NINJA_TABLES_DIR_URL . "assets/css/ninjatables-public-rtl.css";
 		}
-        
+
 		wp_enqueue_style(
 			'footable_styles',
 			$styleSrc,
@@ -18,17 +20,20 @@ class NinjaFooTable {
 			self::$version,
 			'all'
 		);
-		
-		$customCss = get_post_meta($tableArray['table_id'], '_ninja_tables_custom_css', true);
-		if($customCss) {
-		    add_action('wp_footer', function () use ($customCss) {
-		       echo "<style>". $customCss ."</style>";
-            });
-        }
-		
+
+		if ( ! ArrayHelper::get( $tableArray, 'settings.table_color_type' ) ) {
+			if ( ArrayHelper::get( $tableArray, 'settings.table_color' ) == 'ninja_table_custom_color' ) {
+				$tableArray['settings']['table_color_type'] = 'custom_color';
+			} else {
+				$tableArray['settings']['table_color_type'] = 'pre_defined_color';
+			}
+		}
+
 		self::render( $tableArray );
-		
+
 		self::enqueue_assets();
+
+		static::addCustomColorCSS( $tableArray );
 	}
 
 	private static function enqueue_assets() {
@@ -38,7 +43,7 @@ class NinjaFooTable {
 			array( 'jquery' ), '3.1.5', true );
 
 		wp_enqueue_script( 'footable_init',
-			NINJA_TABLES_DIR_URL . "assets/js/ninja-tables-footable.".NINJA_TABLES_ASSET_VERSION.".js",
+			NINJA_TABLES_DIR_URL . "assets/js/ninja-tables-footable." . NINJA_TABLES_ASSET_VERSION . ".js",
 			array( 'footable' ), self::$version, true );
 
 		wp_localize_script( 'footable_init', 'ninja_footables', array(
@@ -52,126 +57,141 @@ class NinjaFooTable {
 		) );
 	}
 
+	/**
+	 * Set the table header colors.
+	 *
+	 * @param array $tableArray
+	 *
+	 * @return void
+	 */
+	private static function addCustomColorCSS( $tableArray ) {
+		$colors        = false;
+		$custom_css    = get_post_meta( $tableArray['table_id'], '_ninja_tables_custom_css', true );
+
+
+		if ( ArrayHelper::get( $tableArray, 'settings.table_color_type' ) == 'custom_color' && defined('NINJATABLESPRO') ) {
+			$colorSettings = $tableArray['settings'];
+			$colors = array(
+				'table_color_primary' => ArrayHelper::get($colorSettings, 'table_color_primary'),
+				'table_color_secondary' => ArrayHelper::get($colorSettings, 'table_color_secondary'),
+				'table_color_border' => ArrayHelper::get($colorSettings, 'table_color_border'),
+				
+				'table_search_color_primary' => ArrayHelper::get($colorSettings, 'table_search_color_primary'),
+				'table_search_color_secondary' => ArrayHelper::get($colorSettings, 'table_search_color_secondary'),
+				'table_search_color_border' => ArrayHelper::get($colorSettings, 'table_search_color_border'),
+
+				'table_header_color_primary' => ArrayHelper::get($colorSettings, 'table_header_color_primary'),
+				'table_color_header_secondary' => ArrayHelper::get($colorSettings, 'table_color_header_secondary'),
+				'table_color_header_border' => ArrayHelper::get($colorSettings, 'table_color_header_border'),
+				
+				'alternate_color_status' => ArrayHelper::get($colorSettings, 'alternate_color_status'),
+				
+				'table_alt_color_primary' => ArrayHelper::get($colorSettings, 'table_alt_color_primary'),
+				'table_alt_color_secondary' => ArrayHelper::get($colorSettings, 'table_alt_color_secondary'),
+				'table_alt_color_hover' => ArrayHelper::get($colorSettings, 'table_alt_color_hover'),
+
+				'table_alt_2_color_primary' => ArrayHelper::get($colorSettings, 'table_alt_2_color_primary'),
+				'table_alt_2_color_secondary' => ArrayHelper::get($colorSettings, 'table_alt_2_color_secondary'),
+				'table_alt_2_color_hover' => ArrayHelper::get($colorSettings, 'table_alt_2_color_hover'),
+				
+				'table_footer_bg' => ArrayHelper::get($colorSettings, 'table_footer_bg'),
+				'table_footer_active' => ArrayHelper::get($colorSettings, 'table_footer_active'),
+				'table_footer_border' => ArrayHelper::get($colorSettings, 'table_footer_border'),
+			);
+		}
+
+		if ( ! $colors && $custom_css ) {
+			return;
+		}
+
+		$css_prefix = '#footable_' . $tableArray['table_id'];
+		add_action( 'wp_footer', function () use ( $custom_css, $colors, $css_prefix ) {
+			include 'views/ninja_footable_css.php';
+		} );
+	}
+
 	private static function render( $tableArray ) {
-	    
+
 		extract( $tableArray );
 		if ( ! count( $columns ) ) {
 			return;
 		}
-		
-		$renderType = 'ajax_table';
-		if ( isset( $settings['render_type'] ) && $settings['render_type'] ) {
-			$renderType = $settings['render_type'];
-		}
-		
-		$formatted_columns = array();
-		$sortingType       = ( isset( $settings['sorting_type'] ) ) ? $settings['sorting_type'] : 'by_created_at';
 
-		$globalSorting = ( isset( $settings['column_sorting'] ) )
-			? (bool) $settings['column_sorting'] : false;
+		$renderType = ArrayHelper::get( $settings, 'render_type', 'ajax_table' );
+
+		$formatted_columns = array();
+		$sortingType       = ArrayHelper::get( $settings, 'sorting_type', 'by_created_at' );
+
+		$globalSorting = (bool) ArrayHelper::get( $settings, 'column_sorting', false );
 
 		$customCss = array();
-		
+
 		foreach ( $columns as $index => $column ) {
-			$columnType       = self::getColumnType( $column );
-			
-			$cssColumnName = 'ninja_column_'.$index;
-			
-			$columnClasses = array($cssColumnName);
-			if(isset($column['classes'])) {
-				$userClasses = explode( ' ', $column['classes'] );
-				$columnClasses = array_unique(array_merge($columnClasses, $userClasses));
-            }
-
-			$customCss[$cssColumnName] = array();
-			if(isset($column['width']) && $column['width']) {
-				$customCss[$cssColumnName]['width'] = $column['width'].'px';
-            }
-            
-            if((isset($column['textAlign']) && $column['textAlign'])) {
-	            $customCss[$cssColumnName]['textAlign'] = $column['textAlign'];
-            }
-            $columnTitle = $column['name'];
-			if(isset($column['enable_html_content']) && $column['enable_html_content'] == 'true') {
-			    if(isset($column['header_html_content'])) {
-				    $columnTitle = do_shortcode($column['header_html_content']);
-                }
-            }
-            
-			$formatted_column = array(
-				'name'        => $column['key'],
-				'title'       => $columnTitle,
-				'breakpoints' => $column['breakpoints'],
-				'type'        => $columnType,
-				'sortable'    => $globalSorting,
-				'visible'     => ( $column['breakpoints'] == 'hidden' ) ? false : true,
-				'classes'     => $columnClasses
-			);
-            
-			if ( $columnType == 'date' ) {
-				wp_enqueue_script(
-					'moment',
-					NINJA_TABLES_DIR_URL . "public/libs/moment/moment.min.js",
-					[],
-					'2.22.0',
-					true
-				);
-
-				$formatted_column['formatString'] = $column['dateFormat'] ?: 'MM/DD/YYYY';
-			}
-
-			if ( $sortingType == 'by_column' && $column['key'] == $settings['sorting_column'] ) {
-				$formatted_column['sorted']    = true;
-				$formatted_column['direction'] = $settings['sorting_column_by'];
-			}
-
+			$formatted_column    = static::getFormattedColumn( $column, $index, $settings, $globalSorting,
+				$sortingType );
 			$formatted_columns[] = apply_filters( 'ninja_table_column_attributes', $formatted_column, $column,
 				$table_id, $tableArray );
 		}
-		
+
 		if ( $settings['show_all'] ) {
 			$pagingSettings = false;
 		} else {
-			$pagingSettings = ( $settings['perPage'] ) ? $settings['perPage']
-				: 20;
+			$pagingSettings = ArrayHelper::get( $settings, 'perPage', 20 );
 		}
 
-		$enableSearch = ( isset( $settings['enable_search'] ) )
-			? $settings['enable_search'] : false;
+		$enableSearch = ArrayHelper::get( $settings, 'enable_search', false );
 
 		$default_sorting = false;
-		if($sortingType == 'manual_sort') {
-		    $default_sorting = 'manual_sort';
-        } else if(isset( $settings['default_sorting'] )) {
+		if ( $sortingType == 'manual_sort' ) {
+			$default_sorting = 'manual_sort';
+		} elseif ( isset( $settings['default_sorting'] ) ) {
 			$default_sorting = $settings['default_sorting'];
-        }
-		
+		}
+
 		$configSettings = array(
 			'filtering'       => $enableSearch,
 			'paging'          => $pagingSettings,
 			'sorting'         => true,
 			'default_sorting' => $default_sorting,
 			'defualt_filter'  => isset( $default_filter ) ? $default_filter : false,
-            'expandFirst' => (isset($settings['expand_type']) && $settings['expand_type'] == 'expandFirst') ? true : false,
-            'expandAll' => (isset($settings['expand_type']) && $settings['expand_type'] == 'expandAll') ? true : false,
-			'i18n'     => array(
-				'search_in'  => (isset($settings['search_in_text'])) ? sanitize_text_field($settings['search_in_text']) : __( 'Search in', 'ninja-tables' ),
-				'search'  => (isset($settings['search_placeholder'])) ? sanitize_text_field($settings['search_placeholder']) : __( 'Search', 'ninja-tables' ),
-				'no_result_text'  => (isset($settings['no_result_text'])) ? sanitize_text_field($settings['no_result_text']) : __( 'No Result Found', 'ninja-tables' ),
-			)
+			'expandFirst'     => ( isset( $settings['expand_type'] ) && $settings['expand_type'] == 'expandFirst' )
+				? true : false,
+			'expandAll'       => ( isset( $settings['expand_type'] ) && $settings['expand_type'] == 'expandAll' ) ? true
+				: false,
+			'i18n'            => array(
+				'search_in'      => ( isset( $settings['search_in_text'] ) )
+					? sanitize_text_field( $settings['search_in_text'] ) : __( 'Search in', 'ninja-tables' ),
+				'search'         => ( isset( $settings['search_placeholder'] ) )
+					? sanitize_text_field( $settings['search_placeholder'] ) : __( 'Search', 'ninja-tables' ),
+				'no_result_text' => ( isset( $settings['no_result_text'] ) )
+					? sanitize_text_field( $settings['no_result_text'] ) : __( 'No Result Found', 'ninja-tables' ),
+			),
+			'shouldNotCache'  => isset( $settings['shouldNotCache'] ) ? $settings['shouldNotCache'] : false
 		);
 
 		$table_classes = self::getTableCssClass( $settings );
 
 		$tableHasColor = '';
-
-		if ( isset( $settings['table_color'] ) && $settings['table_color']
-		     && $settings['table_color'] != 'ninja_no_color_table'
+		
+		if ( ( ArrayHelper::get( $settings, 'table_color_type' ) == 'pre_defined_color'
+               && ArrayHelper::get( $settings, 'table_color' )
+		       && ArrayHelper::get( $settings, 'table_color' ) != 'ninja_no_color_table' )
 		) {
 			$tableHasColor = 'colored_table';
 			$table_classes .= ' inverted';
 		}
+		if ( ArrayHelper::get( $settings, 'table_color_type' ) == 'custom_color' ) {
+			$tableHasColor = 'colored_table';
+			$table_classes .= ' inverted ninja_custom_color ninja_custom_color';
+		}
 
+
+		if($pagingPosition = ArrayHelper::get($settings, 'pagination_position')) {
+			$table_classes .= ' footable-paging-'.$pagingPosition;
+		} else {
+			$table_classes .= ' footable-paging-right';
+		}
+		
 		if ( isset( $settings['hide_all_borders'] ) && $settings['hide_all_borders'] ) {
 			$table_classes .= ' hide_all_borders';
 		}
@@ -186,17 +206,6 @@ class NinjaFooTable {
 
 		if ( defined( 'NINJATABLESPRO' ) ) {
 			$table_classes .= ' ninja_table_pro';
-        }
-		
-        $table_inline_css = '';
-        
-		if ( isset( $settings['table_color'] ) && $settings['table_color'] == 'ninja_table_custom_color' ) {
-			$table_color_primary   = isset( $settings['table_color_primary'] ) ? $settings['table_color_primary'] : '';
-			$table_color_secondary = isset( $settings['table_color_secondary'] ) ? $settings['table_color_secondary']
-				: '';
-			if ( $table_color_primary && $table_color_secondary ) {
-				$table_inline_css = 'background-color: ' . $table_color_primary . ';color: ' . $table_color_secondary . ';border: none;';
-			}
 		}
 
 		$table_vars = array(
@@ -204,72 +213,94 @@ class NinjaFooTable {
 			'columns'     => $formatted_columns,
 			'settings'    => $configSettings,
 			'render_type' => $renderType,
-            'custom_css' => $customCss
+			'custom_css'  => $customCss
 		);
-		
-		self::addInlineVars( json_encode( $table_vars, true ), $table_id );
 
+		self::addInlineVars( json_encode( $table_vars, true ), $table_id );
 		$foo_table_attributes = self::getFootableAtrributes( $table_id );
-		?>
-        <div id="footable_parent_<?php echo $table_id; ?>"
-             class="footable_parent ninja_table_wrapper loading_ninja_table wp_table_data_press_parent <?php echo $settings['css_lib']; ?> <?php echo $tableHasColor; ?>">
-			<?php if ( isset( $settings['show_title'] )
-			           && $settings['show_title']
-			) : ?>
-				<?php do_action( 'ninja_tables_before_table_title', $table ); ?><h3
-                        class="table_title footable_title"><?php echo esc_attr( $table->post_title ); ?></h3>
-				<?php do_action( 'ninja_tables_after_table_title', $table ); ?>
-			<?php endif; ?>
-			<?php if ( isset( $settings['show_description'] )
-			           && $settings['show_description']
-			) : ?>
-				<?php do_action( 'ninja_tables_before_table_description',
-					$table ); ?>
-                <div class="table_description footable_description"><?php echo wp_kses_post( $table->post_content ); ?></div>
-				<?php do_action( 'ninja_tables_after_table_description',
-					$table ); ?>
-			<?php endif; ?>
-			<?php do_action( 'ninja_tables_before_table_print', $table ); ?>
-            <table style="<?php echo $table_inline_css; ?>" <?php echo $foo_table_attributes; ?>
-                   id="footable_<?php echo intval( $table_id ); ?>"
-                   class=" foo-table ninja_footable foo_table_<?php echo intval( $table_id ); ?> <?php echo esc_attr( $table_classes ); ?>">
-				   <colgroup>
-						<?php foreach ($formatted_columns as $index => $column) { ?>
-							<col class="ninja_column_<?php echo $index.' '.$column['breakpoints']; ?> "></col>
-						<?php } ?>
-					</colgroup>
-				   <?php do_action( 'ninja_tables_inside_table_render',
-					$table, $table_vars ); ?>
-					</table>
-			<?php do_action( 'ninja_tables_after_table_print', $table ); ?>
-        </div>
-		<?php
+		include 'views/ninja_foo_table.php';
+	}
+
+	public static function getFormattedColumn( $column, $index, $settings, $globalSorting, $sortingType ) {
+		$columnType    = self::getColumnType( $column );
+		$cssColumnName = 'ninja_column_' . $index;
+		$columnClasses = array( $cssColumnName );
+		if ( isset( $column['classes'] ) ) {
+			$userClasses   = explode( ' ', $column['classes'] );
+			$columnClasses = array_unique( array_merge( $columnClasses, $userClasses ) );
+		}
+		$customCss[ $cssColumnName ] = array();
+		if ( $columnWidth = ArrayHelper::get( $column, 'width' ) ) {
+			$customCss[ $cssColumnName ]['width'] = $columnWidth . 'px';
+		}
+		if ( $textAlign = ArrayHelper::get( $column, 'textAlign' ) ) {
+			$customCss[ $cssColumnName ]['textAlign'] = $textAlign;
+		}
+		$columnTitle = $column['name'];
+		if ( ArrayHelper::get( $column, 'enable_html_content' ) == 'true' ) {
+			if ( $columnContent = ArrayHelper::get( $column, 'header_html_content' ) ) {
+				$columnTitle = do_shortcode( $columnContent );
+			}
+		}
+
+		$formatted_column = array(
+			'name'        => $column['key'],
+			'title'       => $columnTitle,
+			'breakpoints' => $column['breakpoints'],
+			'type'        => $columnType,
+			'sortable'    => $globalSorting,
+			'visible'     => ( $column['breakpoints'] == 'hidden' ) ? false : true,
+			'classes'     => $columnClasses,
+			'filterable'  => ( isset( $column['unfilterable'] ) && $column['unfilterable'] == 'yes' ) ? false : true
+		);
+
+		if ( $columnType == 'date' ) {
+			wp_enqueue_script(
+				'moment',
+				NINJA_TABLES_DIR_URL . "public/libs/moment/moment.min.js",
+				[],
+				'2.22.0',
+				true
+			);
+			$formatted_column['formatString'] = $column['dateFormat'] ?: 'MM/DD/YYYY';
+		}
+
+		if ( $sortingType == 'by_column' && $column['key'] == $settings['sorting_column'] ) {
+			$formatted_column['sorted']    = true;
+			$formatted_column['direction'] = $settings['sorting_column_by'];
+		}
+
+		return $formatted_column;
 	}
 
 	public static function getTableHTML( $table, $table_vars ) {
-	    
+
 		if ( $table_vars['render_type'] == 'ajax_table' ) {
 			return;
 		}
 		if ( $table_vars['render_type'] == 'legacy_table' ) {
 			self::generateLegacyTableHTML( $table, $table_vars );
+
 			return;
 		}
 	}
 
 	private static function generateLegacyTableHTML( $table, $table_vars ) {
-		$disableCache = apply_filters( 'ninja_tables_disable_caching', false, $table->ID );
+		$shouldNotCache = $table_vars['settings']['shouldNotCache'] === 'yes';
+
+		$disableCache = apply_filters( 'ninja_tables_disable_caching', $shouldNotCache, $table->ID );
 
 		$tableHtml = get_post_meta( $table->ID, '_ninja_table_cache_html', true );
-		
+
 		if ( $tableHtml && ! $disableCache ) {
 			echo $tableHtml;
+
 			return;
 		}
-		$tableColumns     = $table_vars['columns'];
-		$formattedColumns = array();
-		$formatted_data   = ninjaTablesGetTablesDataByID( $table->ID, $table_vars['settings']['default_sorting'] );
-		$tableHtml        = self::loadView( 'public/views/table_inner_html', array(
+		$tableColumns = $table_vars['columns'];
+
+		$formatted_data = ninjaTablesGetTablesDataByID( $table->ID, $table_vars['settings']['default_sorting'] );
+		$tableHtml      = self::loadView( 'public/views/table_inner_html', array(
 			'table_columns' => $tableColumns,
 			'table_rows'    => $formatted_data
 		) );
@@ -277,7 +308,8 @@ class NinjaFooTable {
 		if ( ! $disableCache ) {
 			update_post_meta( $table->ID, '_ninja_table_cache_html', $tableHtml );
 		}
-		echo do_shortcode($tableHtml);
+		echo do_shortcode( $tableHtml );
+
 		return;
 	}
 
@@ -286,19 +318,25 @@ class NinjaFooTable {
 		ob_start();
 		extract( $data );
 		include $file;
+
 		return ob_get_clean();
 	}
 
 	private static function getTableCssClass( $settings ) {
-		$baseClass      = self::getTableClassByLib( $settings['css_lib'] );
-		$userClass      = ( isset( $settings['extra_css_class'] ) )
-			? $settings['extra_css_class'] : '';
-		$colorClass     = ( isset( $settings['table_color'] ) )
-			? $settings['table_color'] : '';
-		$definedClass   = implode( ' ', $settings['css_classes'] );
-		$concatClasses  = $baseClass . ' ' . $userClass . ' ' . $definedClass
-		                  . ' ' . $colorClass;
-		$classArray     = explode( ' ', $concatClasses );
+		$tableCassClasses = array(
+			self::getTableClassByLib( $settings['css_lib'] ),
+			ArrayHelper::get( $settings, 'extra_css_class', '' )
+		);
+
+		if (
+			ArrayHelper::get( $settings, 'table_color_type' ) == 'pre_defined_color'
+			&& ArrayHelper::get( $settings, 'table_color' ) != 'ninja_no_color_table'
+		) {
+			$tableCassClasses[] = ArrayHelper::get( $settings, 'table_color' );
+		}
+
+		$definedClasses = ArrayHelper::get( $settings, 'css_classes', array() );
+		$classArray     = array_merge( $tableCassClasses, $definedClasses );
 		$uniqueCssArray = array_unique( $classArray );
 
 		return implode( ' ', $uniqueCssArray );
@@ -321,7 +359,14 @@ class NinjaFooTable {
 		add_action( 'wp_footer', function () use ( $vars, $table_id ) {
 			?>
             <script type="text/javascript">
-                window.ninja_footables_tables_<?php echo $table_id;?> = <?php echo $vars ?>;
+                // The config storage should be an array since there
+                // could be more than one shortcode for a table.
+                var key = "ninja_footables_tables_<?php echo $table_id;?>";
+                if (key in window) {
+                    window[key].push(<?php echo $vars ?>);
+                } else {
+                    window[key] = [<?php echo $vars ?>];
+                }
             </script>
 			<?php
 		} );
@@ -347,6 +392,8 @@ class NinjaFooTable {
 		$atts = array(
 			'data-footable_id' => $tableID,
 		);
+
+		$atts = apply_filters( 'ninja_table_attributes', $atts, $tableID );
 
 		$atts_string = '';
 		foreach ( $atts as $att_name => $att ) {
