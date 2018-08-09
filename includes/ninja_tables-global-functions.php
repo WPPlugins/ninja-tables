@@ -37,8 +37,8 @@ if (!function_exists('ninja_table_get_table_settings')) {
 	    }
 	    
 	    $tableSettings = array_merge(getDefaultNinjaTableSettings(), $tableSettings);
-
-	    return apply_filters('ninja_get_table_settings_'.$scope, $tableSettings,
+        
+        return apply_filters('ninja_get_table_settings_'.$scope, $tableSettings,
             $tableId);
     }
 }
