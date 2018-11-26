@@ -40,7 +40,6 @@ class NinjaFooTable
 
     private static function enqueue_assets()
     {
-
         wp_enqueue_script('footable',
             NINJA_TABLES_PUBLIC_DIR_URL . "libs/footable/js/footable.min.js",
             array('jquery'), '3.1.5', true);
@@ -163,6 +162,7 @@ class NinjaFooTable
             $columnType = self::getColumnType($column);
             $cssColumnName = 'ninja_column_' . $index;
             $columnClasses = array($cssColumnName);
+            $columnClasses[] = 'ninja_clmn_nm_'.$column['key'];
             if (isset($column['classes'])) {
                 $userClasses = explode(' ', $column['classes']);
                 $columnClasses = array_unique(array_merge($columnClasses, $userClasses));
@@ -172,7 +172,8 @@ class NinjaFooTable
                 $customCss[$cssColumnName]['width'] = $columnWidth . 'px';
             }
             if ($textAlign = ArrayHelper::get($column, 'textAlign')) {
-                $customCss[$cssColumnName]['textAlign'] = $textAlign;
+                $columnContentCss .= '#footable_' . $tableArray['table_id'] . ' th.ninja_column_' . $index
+                    . ' { text-align: ' . $textAlign . '; }';
             }
             $columnTitle = $column['name'];
             if (ArrayHelper::get($column, 'enable_html_content') == 'true') {
@@ -189,8 +190,13 @@ class NinjaFooTable
                 'visible' => ($column['breakpoints'] == 'hidden') ? false : true,
                 'classes' => $columnClasses,
                 'filterable' => (isset($column['unfilterable']) && $column['unfilterable'] == 'yes') ? false : true,
-                'sortable' => (isset($column['unsortable']) && $column['unsortable'] == 'yes') ? false : $globalSorting
+                'sortable' => (isset($column['unsortable']) && $column['unsortable'] == 'yes') ? false : $globalSorting,
             );
+
+            // We will remove it after few versions
+            if(defined('NINJAPROPLUGIN_VERSION') && isset($column['transformed_value'])) {
+                $formatted_column['transformed_value'] = $column['transformed_value'];
+            }
 
             if ($columnType == 'date') {
                 wp_enqueue_script(
@@ -430,7 +436,6 @@ class NinjaFooTable
             if ($type == 'number') {
                 return 'numeric';
             }
-
             return $type;
         }
 
