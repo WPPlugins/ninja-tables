@@ -1,23 +1,22 @@
-=== Ninja Tables - Best Responsive WP Data Tables Plugin for WordPress ===
+=== Ninja Tables - WP Data Tables Plugin for WordPress ===
 Contributors: techjewel, adreastrian, heera, wpmanageninja
 Donate link: https://wpmanageninja.com/downloads/ninja-tables-pro-add-on/
 Tags:  table, WP Data tables, WordPress tables Plugin, Table Grid, wp tables, data tables, datatables plugin, csv data
 Requires at least: 4.5
 Requires PHP: 5.4 or greater
-Tested up to: 4.9.7
-Stable tag: 2.4.1
+Tested up to: 4.9.8
+Stable tag: 3.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-WP Responsive Data Tables Builder Plugin. Unlimited colors and templates, drag-&-drop live table builder, csv data. #1 Table Plugin, Build Table without writing any code.
+WP Responsive Data Tables Builder Plugin. Unlimited colors and templates, drag-&-drop live table builder, csv data. No.1 Table Plugin, Build Table without writing any code.
 
 == Description ==
 
-[Details Features](https://wpmanageninja.com/ninja-tables/) | [Video](https://www.youtube.com/watch?v=4J12jxYkhaE&index=1&list=PLxU8aPHIfquwBuwpCEZQbSx0Juz6icnsI)  | [Demo](https://wpmanageninja.com/r/docs/ninja-tables/demo/) | [User Guide](https://wpmanageninja.com/r/docs/ninja-tables/setting-up-a-table/)
+[Details Features](https://wpmanageninja.com/ninja-tables/) | [Youtubude Video Tutorials](https://www.youtube.com/watch?v=-s0Gi39gOhE&t=0s&index=2&list=PLXpD0vT4thWGRfXfDvLdYbV7sI3LcaPCL)  | [Demo](https://wpmanageninja.com/docs/ninja-tables/configure-tables/) | [User Guide](https://wpmanageninja.com/r/docs/ninja-tables/setting-up-a-table/)
 
-Ninja Tables is the most advanced, and modern Table builder plugin on WordPress. You can easily build any type of HTML tables with its powerful column builder where you can specify how it will look on different devices. You don't need to know any HTML or CSS at all.
-
-[youtube https://www.youtube.com/watch?v=-s0Gi39gOhE]
+Ninja Tables is the most advanced, and modern Table builder plugin for WordPress. You can easily build any type of HTML tables with it's powerful builder where you can specify how it will look on different devices. You don't need to know any HTML or CSS at all.
+With this Table plugin, You can create WP Data Tables easily out of the box and show thousands of table rows easily. We made the plugin very efficient so it will not slow down your site.
 
 == For Online Preview and Detailed Documentation Please <a href="https://wpmanageninja.com/r/docs/ninja-tables/demo/" target="blank">Check Online Demo Here</a> ==
 
@@ -26,6 +25,12 @@ Quickly create responsive HTML tables to show thousands of data on your site, It
 
 == Live Video Preview ==
 [youtube https://www.youtube.com/watch?v=YVK-4PSAbXw]
+
+
+== (NEW) WP Fluent Form Integration ==
+From version 3.0.0, we have added WP Fluent Form integration where you can show your form entries easily with Ninja Tables.
+WP Fluent Form is a fantastic form builder plugin where you can build forms using drag and drop builder. Lots of users wanted this integration so we did it. Please check the following video:
+[youtube https://www.youtube.com/watch?v=XxBrmuhu6yQ]
 
 == 100+ Table Styles ==
 NinjaTables shipped with 3 most popular CSS library with multiple color schema and table style.
@@ -38,6 +43,8 @@ Here are few styling options you can choose or mix different styles for a table:
 <li>Striped rows </li>
 <li>Compact Table </li>
 <li>RTL Support</li>
+<li>Data Tables</li>
+<li>Foo Tables</li>
 </ul>
 
 **with Unlimited color schema**
@@ -46,7 +53,7 @@ Here are few styling options you can choose or mix different styles for a table:
 Ninja Tables works on everything from a single page. The backend is built on VueJS and VueRouter as SPA so the experience will be smooth. From creating a table to configuring settings or add entries, importing from CSV, re-arranging columns everything feels real time. No delay - because your time is precious! The frontend table rendering is even faster with minimal js and css load, The frontend data load using ajax so it can handle thousands of table rows without affecting your page load time.
 
 == Whole New Design Studio! ==
-We are very excited to introduce design studio for table design. Now you can configure the settings visually and real-time you can see the changes on your table. Without writing a single line of CSS you can set any color to table components. Also, You can see how your tables will look in different devices sizes. Give a try and let us know what do you think about the new updates. 
+We are very excited to introduce design studio for table design. Now you can configure the settings visually and real-time you can see the changes on your table. Without writing a single line of CSS you can set any color to table components. Also, You can see how your tables will look in different devices sizes. Give a try and let us know what do you think about the new updates.
 
 == Easy Configuration Option ==
 Design Table columns and configure responsive breakpoints is faster with our user-friendly column builder that lets you re-arrange the columns easily. Also, You can specify the data type for each column like single line text, text area or HTML area where you will get WYSIWYG HTML editor.
@@ -61,10 +68,10 @@ You can export your table in CSV or JSON format and save them in a safe place or
 If You already have tables build with TablePress Plugin then You can easily transfer the tables with one single click per table. We made the process very easy so You can enjoy the modern table experience and build your tables in no time.
 
 == Import From ULTIMATE TABLES Plugin ==
-If you use ULTIMATE TABLES plugin and want to Ninja Tables then We made this process easier for you. Now You can transfer ULTIMATE TABLES from Ninja Tables -> Import a Table -> Import From Other WP Table Plugin and select "Ultimate Tables" that will show all the Ultimate Tables. With a single click you can transfer any table to Ninja Tables. 
+If you use ULTIMATE TABLES plugin and want to Ninja Tables then We made this process easier for you. Now You can transfer ULTIMATE TABLES from Ninja Tables -> Import a Table -> Import From Other WP Table Plugin and select "Ultimate Tables" that will show all the Ultimate Tables. With a single click you can transfer any table to Ninja Tables.
 
 == Import From Data Tables Generator by Supsystic Plugin ==
-If you use Data Tables Generator by Supsystic plugin and want to Ninja Tables then We made this process easier for you. Now You can transfer Data Tables Generator by Supsystic from Ninja Tables -> Import a Table -> Import From Other WP Table Plugin and select "Data Tables Generator by Supsystic" that will show all the Supsystic Tables. With a single click you can transfer any table to Ninja Tables. 
+If you use Data Tables Generator by Supsystic plugin and want to Ninja Tables then We made this process easier for you. Now You can transfer Data Tables Generator by Supsystic from Ninja Tables -> Import a Table -> Import From Other WP Table Plugin and select "Data Tables Generator by Supsystic" that will show all the Supsystic Tables. With a single click you can transfer any table to Ninja Tables.
 
 == Create WordPress Data Tables in a minute ==
 With Ninja Tables, You can create Data Tables with thousands of rows easily. No Coding required. With our powerful drag and drop features, You can do it easily. It will take less than few minutes.
@@ -114,7 +121,7 @@ We always hear our users. We have a dedicated support team. We try to integrate 
 [WP FluentForm – Best Contact Form Plugin with Advanced Form Builder Features](https://wordpress.org/plugins/fluentform/)
 
 
-So, give this plugin a try and check the awesome powerful features and table styles, Let us know what you loved and what else you need more. 
+So, give this plugin a try and check the awesome powerful features and table styles, Let us know what you loved and what else you need more.
 
 
 
@@ -166,7 +173,7 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 
 1. Table Preview with Features
 2. Add / Edit Table Data
-3. Backend - Table Column Configuration 
+3. Backend - Table Column Configuration
 4. Table Design Studio - Use any color in your mind
 5. Backend - Import / Export Table Data
 6. Import or Export Table from CSV,JSON or from TablePress
@@ -176,6 +183,14 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 9. Import TablePress Tables in NinjaTables
 
 == Changelog ==
+
+= 3.0.0 ( Date: November 19, 2018 ) =
+This is a major version release but it's completely work with previous versions. Feel free to upgrade this version from any previous version
+* Fix issue for pagination and sorting settings save issue
+* Added WP Fluent Form integration (this is a big feature).
+* Add table UI bug fixed.
+* Added more styling and table design options.
+* We have worked over 1 month (200+ hours | 2 developers) to brigh this version, we hope you will enjoy the features.
 
 = 2.4.1 ( Date: October 08, 2018 ) =
 * Fix Table Search Dropdown UI issue for some theme
@@ -193,12 +208,12 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 * Estimated Work hour for this release: 120 Human hours
 * Estimated Coffee consumed: 103 (Thanks to Chanchal)
 
-= 2.3.4 ( Date: August 11, 2018 ) = 
+= 2.3.4 ( Date: August 11, 2018 ) =
 * Fix Sorting Issue
 * Added Design Suggesion on Table Design Tab
 * Fix Table Demo Preview for Non-Admin Users
 
-= 2.3.3 ( Date: August 09, 2018 ) = 
+= 2.3.3 ( Date: August 09, 2018 ) =
 * Fix bug for date type columns
 
 = 2.3.0 ( Date: August 02, 2018 )
@@ -212,7 +227,7 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 * Added Design studio for table to colorize tables visually. Now you can change settings and see instance preview
 * Re-Arrange Table Config Components to make things easier.
 * Added Duplicate Row Features ( We know you wanted this )
-* You can change column configuration from table rows tab now 
+* You can change column configuration from table rows tab now
 * Added feature to import table from "Ultimate Tables"
 * Added feature to import table from "Data Tables Generator by Supsystic"
 * Added Permission for User Role based. You can assign custom role now.
@@ -220,12 +235,12 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 
 
 
-= 2.1.1 ( Date: April 28, 2018 ) = 
+= 2.1.1 ( Date: April 28, 2018 ) =
 * Fix Table sorting for HTML Elements
 * Added more customization Options on Advanced Settings
 * Added Select-Options for data
 
-= 2.1.0 ( Date: April 24, 2018 ) = 
+= 2.1.0 ( Date: April 24, 2018 ) =
 * Fix Table sorting issues
 * Better Table Rendering
 
@@ -242,7 +257,7 @@ Yes, For that please check pro add one <a href="https://wpmanageninja.com/downlo
 * Added Legacy Table Support
 
 = 2.0.4 (Date: 04-12-2018 ) =
-* Date Field Support 
+* Date Field Support
 * Iframe support on table cell
 * HTML sorting support
 * Improved CSV upload

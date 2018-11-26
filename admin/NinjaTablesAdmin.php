@@ -4,6 +4,7 @@
  */
 
 use NinjaTable\TableDrivers\NinjaFooTable;
+use NinjaTables\Classes\Libs\Migrations\NinjaTablesSupsysticTableMigration;
 use NinjaTables\Classes\Libs\Migrations\NinjaTablesTablePressMigration;
 use NinjaTables\Classes\Libs\Migrations\NinjaTablesUltimateTableMigration;
 
@@ -255,23 +256,42 @@ class NinjaTablesAdmin
         $currentUser = wp_get_current_user();
 
         $leadStatus = false;
+        $reviewOptinStatus = false;
         $tableCount = wp_count_posts($this->cpt_name);
         $totalPublishedTable = 0;
         if ($tableCount && $tableCount->publish > 1) {
             $leadStatus = apply_filters('ninja_tables_show_lead', $leadStatus);
+        } else if($tableCount->publish > 2) {
+            $reviewOptinStatus = apply_filters('ninja_tables_show_review_optin', $reviewOptinStatus);
         }
-        if($tableCount && $tableCount->publish > 0) {
+
+        if ($tableCount && $tableCount->publish > 0) {
             $totalPublishedTable = $tableCount->publish;
         }
+
+        $hasFluentFrom = defined('FLUENTFORM_VERSION');
+        $isFluentFromUpdated = false;
+
+        // check for right version
+        if ($hasFluentFrom) {
+            if ($fluentVersionCompare = version_compare(FLUENTFORM_VERSION, '1.7.4') >= 1) {
+                $isFluentFromUpdated = true;
+            }
+        }
+
         wp_localize_script($this->plugin_name, 'ninja_table_admin', array(
             'img_url' => plugin_dir_url(__DIR__) . "assets/img/",
             'fluentform_url' => $fluentUrl,
             'fluent_wp_url' => 'https://wordpress.org/plugins/fluentform/',
+            'fluent_form_icon' => getNinjaFluentFormMenuIcon(),
             'dismissed' => $dismissed,
             'show_lead_pop_up' => $leadStatus,
+            'show_review_dialog' => $reviewOptinStatus,
             'current_user_name' => $currentUser->display_name,
             'isInstalled' => $isInstalled,
             'hasPro' => defined('NINJATABLESPRO'),
+            'hasFluentForm' => $hasFluentFrom,
+            'isFluentFormUpdated' => $isFluentFromUpdated,
             'hasAdvancedFilters' => class_exists('NinjaTablesPro\CustomFilters'),
             'hasSortable' => defined('NINJATABLESPRO_SORTABLE'),
             'ace_path_url' => plugin_dir_url(__DIR__) . "assets/libs/ace",
@@ -279,10 +299,14 @@ class NinjaTablesAdmin
             'hasValidLicense' => get_option('_ninjatables_pro_license_status'),
             'i18n' => \NinjaTables\Classes\I18nStrings::getStrings(),
             'published_tables' => $totalPublishedTable,
-            'preview_required_scripts' => [
+            'preview_required_scripts' => array(
                 plugin_dir_url(__DIR__) . "assets/css/ninjatables-public.css",
                 plugin_dir_url(__DIR__) . "public/libs/footable/js/footable.min.js",
-            ]
+            ),
+            'activated_features' => apply_filters('ninja_table_activated_features', array(
+                'default_tables' => true,
+                'fluentform_tables' => true
+            ))
         ));
 
         // Elementor plugin have a bug where they throw error to parse #url, and I really don't know why they want to parse
@@ -322,7 +346,13 @@ class NinjaTablesAdmin
             'dismiss_fluent_suggest' => 'dismissPluginSuggest',
             'save_custom_css' => 'saveCustomCSS',
             'get_access_roles' => 'getAccessRoles',
-            'get_table_preview_html' => 'getTablePreviewHtml'
+            'get_table_preview_html' => 'getTablePreviewHtml',
+            'set-external-data-source' => 'createTableWithExternalDataSource',
+            'get-fluentform-forms' => 'getFluentformForms',
+            'set-fluent-form-data-source' => 'createTableWithFluentFormDataSource',
+            'get_wp_post_types' => 'getAllPostTypes',
+            'save_wp_post_data_source' => 'createTableWithWPPostDataSource',
+            'install_fluent_form' => 'installFluentForm'
         );
 
         $requested_route = $_REQUEST['target_action'];
@@ -348,7 +378,6 @@ class NinjaTablesAdmin
             'order' => 'DESC',
             'post_type' => $this->cpt_name,
             'post_status' => 'any',
-
         );
 
         if (isset($_REQUEST['search']) && $_REQUEST['search']) {
@@ -359,7 +388,17 @@ class NinjaTablesAdmin
 
         foreach ($tables as $table) {
             $table->preview_url = site_url('?ninjatable_preview=' . $table->ID);
+            $dataSourceType = ninja_table_get_data_provider($table->ID);
+            $table->dataSourceType = $dataSourceType;
+            if ($dataSourceType == 'fluent-form') {
+                $fluentFormFormId = get_post_meta($table->ID, '_ninja_tables_data_provider_ff_form_id', true);
+                if ($fluentFormFormId) {
+                    $table->fluentfrom_url = admin_url('admin.php?page=fluent_forms&route=entries&form_id=' . $fluentFormFormId);
+                }
+            }
         }
+
+        $tables = apply_filters('ninja_tables_get_all_tables', $tables);
 
         $total = wp_count_posts('ninja-table');
         $total = intval($total->publish);
@@ -382,8 +421,14 @@ class NinjaTablesAdmin
             ), 423);
         }
 
-        $postId = intval($_REQUEST['tableId']);
+        wp_send_json(array(
+            'table_id' => $this->saveTable($postId = intval($_REQUEST['tableId'])),
+            'message' => __('Table ' . ($postId ? 'updated' : 'created') . ' successfully.', 'ninja-tables')
+        ), 200);
+    }
 
+    protected function saveTable($postId = null)
+    {
         $attributes = array(
             'post_title' => sanitize_text_field($_REQUEST['post_title']),
             'post_content' => wp_kses_post($_REQUEST['post_content']),
@@ -393,21 +438,12 @@ class NinjaTablesAdmin
 
         if (!$postId) {
             $postId = wp_insert_post($attributes);
-
-            wp_send_json(array(
-                'message' => __('Successfully added table.', 'ninja-tables'),
-                'table_id' => $postId
-            ), 200);
         } else {
             $attributes['ID'] = $postId;
             wp_update_post($attributes);
-
-            wp_send_json(array(
-                'message' => __('Successfully updated table.',
-                    'ninja-tables'),
-                'table_id' => $postId
-            ), 200);
         }
+
+        return $postId;
     }
 
     public function importTable()
@@ -452,7 +488,7 @@ class NinjaTablesAdmin
         } elseif ($plugin == 'TablePress') {
             $libraryClass = new NinjaTablesTablePressMigration();
         } elseif ($plugin == 'supsystic') {
-            $libraryClass = new \NinjaTables\Classes\NinjaTablesSupsysticTableMigration();
+            $libraryClass = new NinjaTablesSupsysticTableMigration();
         } else {
             return false;
         }
@@ -474,7 +510,7 @@ class NinjaTablesAdmin
         } elseif ($plugin == 'TablePress') {
             $libraryClass = new NinjaTablesTablePressMigration();
         } elseif ($plugin == 'supsystic') {
-            $libraryClass = new \NinjaTables\Classes\NinjaTablesSupsysticTableMigration();
+            $libraryClass = new NinjaTablesSupsysticTableMigration();
         } else {
             return false;
         }
@@ -499,32 +535,7 @@ class NinjaTablesAdmin
 
     private function formatHeader($header)
     {
-        $data = array();
-
-        $column_counter = 1;
-
-        foreach ($header as $item) {
-            $item = trim(strip_tags($item));
-
-            // We'll slugify only if item is printable characters.
-            // Otherwise we'll generate custom key for the item.
-            // Printable chars as in ASCII printable chars.
-            // Ref: http://www.catonmat.net/blog/my-favorite-regex/
-            $key = !preg_match('/[^ -~]/', $item) ? $this->url_slug($item) : null;
-
-            $key = sanitize_title($key, 'ninja_column_' . $column_counter);
-
-            $counter = 1;
-            while (isset($data[$key])) {
-                $key .= '_' . $counter;
-                $counter++;
-            }
-            $data[$key] = $item;
-
-            $column_counter++;
-        }
-
-        return $data;
+        return ninja_table_format_header($header);
     }
 
     private function uploadTableCsv()
@@ -609,14 +620,19 @@ class NinjaTablesAdmin
 
         update_post_meta($tableId, '_ninja_table_settings', $content['settings']);
 
-        if ($rows = $content['rows']) {
-            $header = [];
-
-            foreach ($content['columns'] as $column) {
-                $header[$column['key']] = $column['name'];
+        if(isset($content['data_provider']) && $content['data_provider'] != 'default') {
+            $metas = $content['metas'];
+            foreach ($metas as $meta_key => $meta_value) {
+                update_post_meta($tableId, $meta_key, $meta_value);
             }
-
-            $this->insertDataToTable($tableId, $rows, $header);
+        } else {
+            if ($rows = $content['rows']) {
+                $header = [];
+                foreach ($content['columns'] as $column) {
+                    $header[$column['key']] = $column['name'];
+                }
+                $this->insertDataToTable($tableId, $rows, $header);
+            }
         }
 
         wp_send_json(array(
@@ -699,18 +715,26 @@ class NinjaTablesAdmin
 
     public function getTableSettings()
     {
-        $tableID = intval($_REQUEST['table_id']);
-        $table = get_post($tableID);
-        $tableColumns = ninja_table_get_table_columns($tableID, 'admin');
+        $table = get_post($tableID = intval($_REQUEST['table_id']));
 
-        $tableSettings = ninja_table_get_table_settings($tableID, 'admin');
+        if (!$table || $table->post_type != 'ninja-table') {
+            wp_send_json_error(array(
+                'message' => __('No Table Found'),
+                'route' => 'home'
+            ), 423);
+        }
+
+        $provider = ninja_table_get_data_provider($table->ID);
+
+        $table = apply_filters('ninja_tables_get_table_' . $provider, $table);
+
         $table->custom_css = get_post_meta($tableID, '_ninja_tables_custom_css', true);
 
         wp_send_json(array(
-            'columns' => $tableColumns,
-            'settings' => $tableSettings,
-            'table' => $table,
             'preview_url' => site_url('?ninjatable_preview=' . $tableID),
+            'columns' => ninja_table_get_table_columns($tableID, 'admin'),
+            'settings' => ninja_table_get_table_settings($tableID, 'admin'),
+            'table' => $table,
         ), 200);
     }
 
@@ -725,14 +749,24 @@ class NinjaTablesAdmin
             if ($rawColumns && is_array($rawColumns)) {
                 foreach ($rawColumns as $column) {
                     foreach ($column as $column_index => $column_value) {
-                        if ($column_index == 'header_html_content' || $column_index == 'selections') {
+                        if ($column_index == 'header_html_content' || $column_index == 'selections' || $column_index == 'wp_post_custom_data_value') {
                             $column[$column_index] = wp_kses_post($column_value);
                         } else {
-                            $column[$column_index] = sanitize_text_field($column_value);
+                            if (is_array($column_value)) {
+                                $column[$column_index] = ninja_tables_sanitize_array($column_value);
+                            } else if (is_int($column_value)) {
+                                $column[$column_index] = intval($column_value);
+                            } else if (is_bool($column_value)) {
+                                $column[$column_index] = $column_value;
+                            } else {
+                                $column[$column_index] = esc_html($column_value);
+                            }
                         }
                     }
                     $tableColumns[] = $column;
                 }
+                $tableColumns = apply_filters('ninja_table_update_columns_' . ninja_table_get_data_provider($tableId), $tableColumns, $rawColumns, $tableId);
+                do_action('ninja_table_before_update_columns_' . ninja_table_get_data_provider($tableId), $tableColumns, $rawColumns, $tableId);
                 update_post_meta($tableId, '_ninja_table_columns', $tableColumns);
             }
         }
@@ -813,46 +847,64 @@ class NinjaTablesAdmin
     public function getTableData()
     {
         $perPage = intval($_REQUEST['per_page']) ?: 10;
-
         $currentPage = isset($_GET['page']) ? intval($_GET['page']) : 1;
-
         $skip = $perPage * ($currentPage - 1);
-
         $tableId = intval($_REQUEST['table_id']);
-
         $search = esc_attr($_REQUEST['search']);
 
-        list($orderByField, $orderByType) = $this->getTableSortingParams($tableId);
+        $dataSourceType = ninja_table_get_data_provider($tableId);
 
-        $query = ninja_tables_DbTable()->where('table_id', $tableId);
+        if ($dataSourceType == 'default') {
+            list($orderByField, $orderByType) = $this->getTableSortingParams($tableId);
 
-        if ($search) {
-            $query->search($search, array('value'));
-        }
+            $query = ninja_tables_DbTable()->where('table_id', $tableId);
 
-        $data = $query->take($perPage)
-            ->skip($skip)
-            ->orderBy($orderByField, $orderByType)
-            ->get();
+            if ($search) {
+                $query->search($search, array('value'));
+            }
 
-        $total = ninja_tables_DbTable()->where('table_id', $tableId)->count();
+            $data = $query->take($perPage)
+                ->skip($skip)
+                ->orderBy($orderByField, $orderByType)
+                ->get();
 
-        $response = array();
+            $total = ninja_tables_DbTable()->where('table_id', $tableId)->count();
 
-        foreach ($data as $item) {
-            $response[] = array(
-                'id' => $item->id,
-                'position' => property_exists($item, 'position') ? $item->position : null,
-                'values' => json_decode($item->value, true)
+            $response = array();
+
+            foreach ($data as $item) {
+                $response[] = array(
+                    'id' => $item->id,
+                    'position' => property_exists($item, 'position') ? $item->position : null,
+                    'values' => json_decode($item->value, true)
+                );
+            }
+        } else {
+            list($response, $total) = apply_filters(
+                'ninja_tables_get_table_data_' . $dataSourceType,
+                array(array(), 0),
+                $tableId,
+                $perPage,
+                $skip
             );
         }
+
+        // Needed for other data source providers
+        list($response, $total) = apply_filters(
+            'ninja_tables_get_table_data',
+            array($response, $total),
+            $tableId,
+            $perPage,
+            $skip
+        );
 
         wp_send_json(array(
             'total' => $total,
             'per_page' => $perPage,
             'current_page' => $currentPage,
             'last_page' => ceil($total / $perPage),
-            'data' => $response
+            'data' => $response,
+            'data_source' => $dataSourceType
         ), 200);
     }
 
@@ -1031,15 +1083,13 @@ class NinjaTablesAdmin
 
         $tableTitle = get_the_title($tableId);
 
-        $fileName = sanitize_title($tableTitle, date('Y-m-d-H-i-s'), 'preview');
+        $fileName = sanitize_title($tableTitle, 'Export-Table-' . date('Y-m-d-H-i-s'), 'preview');
 
         $tableColumns = ninja_table_get_table_columns($tableId, 'admin');
 
         $tableSettings = ninja_table_get_table_settings($tableId, 'admin');
 
-        list($orderByField, $orderByType) = $this->getTableSortingParams($tableId, $tableSettings);
-
-        $data = ninja_tables_DbTable()->where('table_id', $tableId)->orderBy($orderByField, $orderByType)->get();
+        $data = ninjaTablesGetTablesDataByID($tableId);
 
         if ($format == 'csv') {
 
@@ -1053,28 +1103,29 @@ class NinjaTablesAdmin
 
             foreach ($data as $item) {
                 $temp = array();
-                $item = json_decode($item->value, true);
-
                 foreach ($header as $accessor => $name) {
                     $temp[] = $item[$accessor];
                 }
-
                 array_push($exportData, $temp);
             }
-
             $this->exportAsCSV(array_values($header), $exportData, $fileName . '.csv');
         } elseif ($format == 'json') {
             $table = get_post($tableId);
-
-            $tableItems = array_map(function ($item) {
-                return json_decode($item->value, true);
-            }, $data);
 
             $exportData = array(
                 'post' => $table,
                 'columns' => $tableColumns,
                 'settings' => $tableSettings,
-                'rows' => $tableItems
+                'data_provider' => ninja_table_get_data_provider($tableId),
+                'metas' => array(
+                    '_ninja_tables_data_provider' => get_post_meta($tableId, '_ninja_tables_data_provider', true),
+                    '_ninja_wp_posts_query_extra' => get_post_meta($tableId, '_ninja_wp_posts_query_extra', true),
+                    '_ninja_table_wpposts_ds_where' => get_post_meta($tableId, '_ninja_table_wpposts_ds_where', true),
+                    '_ninja_table_wpposts_ds_post_types' => get_post_meta($tableId, '_ninja_table_wpposts_ds_post_types', true),
+                    '_ninja_tables_data_provider_url' => get_post_meta($tableId, '_ninja_tables_data_provider_url', true),
+                    '_ninja_tables_data_provider_ff_form_id' => get_post_meta($tableId, '_ninja_tables_data_provider_url', true)
+                ),
+                'rows' => $data,
             );
 
             $this->exportAsJSON($exportData, $fileName . '.json');
@@ -1083,20 +1134,20 @@ class NinjaTablesAdmin
 
     private function exportAsCSV($header, $data, $fileName = null)
     {
-        $fileName = $fileName ?: 'export-data-' . date('d-m-Y');
+        $fileName = ($fileName) ? $fileName : 'export-data-' . date('d-m-Y') . '.csv';
 
         $writer = \League\Csv\Writer::createFromFileObject(new SplTempFileObject());
         $writer->setDelimiter(",");
         $writer->setNewline("\r\n");
         $writer->insertOne($header);
         $writer->insertAll($data);
-        $writer->output($fileName . '.csv');
+        $writer->output($fileName);
         die();
     }
 
     private function exportAsJSON($data, $fileName = null)
     {
-        $fileName = $fileName ?: 'export-data-' . date('d-m-Y') . '.json';
+        $fileName = ($fileName) ? $fileName : 'export-data-' . date('d-m-Y') . '.json';
 
         header('Content-disposition: attachment; filename=' . $fileName);
 
@@ -1154,7 +1205,7 @@ class NinjaTablesAdmin
         $formatted = array();
 
         $title = __('Select a Table', 'ninja-tables');
-        if(!$tables) {
+        if (!$tables) {
             $title = __('No Tables found. Please add a table first');
         }
         $formatted[] = array(
@@ -1203,337 +1254,6 @@ class NinjaTablesAdmin
     public function dismissPluginSuggest()
     {
         update_option('_ninja_tables_plugin_suggest_dismiss', time());
-    }
-
-    private function url_slug($str, $options = array())
-    {
-        // Make sure string is in UTF-8 and strip invalid UTF-8 characters
-        $str = mb_convert_encoding((string)$str, 'UTF-8', mb_list_encodings());
-
-        $defaults = array(
-            'delimiter' => '_',
-            'limit' => null,
-            'lowercase' => true,
-            'replacements' => array(),
-            'transliterate' => true,
-        );
-
-        // Merge options
-        $options = array_merge($defaults, $options);
-
-        $char_map = array(
-            // Latin
-            'À' => 'A',
-            'Á' => 'A',
-            'Â' => 'A',
-            'Ã' => 'A',
-            'Ä' => 'A',
-            'Å' => 'A',
-            'Æ' => 'AE',
-            'Ç' => 'C',
-            'È' => 'E',
-            'É' => 'E',
-            'Ê' => 'E',
-            'Ë' => 'E',
-            'Ì' => 'I',
-            'Í' => 'I',
-            'Î' => 'I',
-            'Ï' => 'I',
-            'Ð' => 'D',
-            'Ñ' => 'N',
-            'Ò' => 'O',
-            'Ó' => 'O',
-            'Ô' => 'O',
-            'Õ' => 'O',
-            'Ö' => 'O',
-            'Ő' => 'O',
-            'Ø' => 'O',
-            'Ù' => 'U',
-            'Ú' => 'U',
-            'Û' => 'U',
-            'Ü' => 'U',
-            'Ű' => 'U',
-            'Ý' => 'Y',
-            'Þ' => 'TH',
-            'ß' => 'ss',
-            'à' => 'a',
-            'á' => 'a',
-            'â' => 'a',
-            'ã' => 'a',
-            'ä' => 'a',
-            'å' => 'a',
-            'æ' => 'ae',
-            'ç' => 'c',
-            'è' => 'e',
-            'é' => 'e',
-            'ê' => 'e',
-            'ë' => 'e',
-            'ì' => 'i',
-            'í' => 'i',
-            'î' => 'i',
-            'ï' => 'i',
-            'ð' => 'd',
-            'ñ' => 'n',
-            'ò' => 'o',
-            'ó' => 'o',
-            'ô' => 'o',
-            'õ' => 'o',
-            'ö' => 'o',
-            'ő' => 'o',
-            'ø' => 'o',
-            'ù' => 'u',
-            'ú' => 'u',
-            'û' => 'u',
-            'ü' => 'u',
-            'ű' => 'u',
-            'ý' => 'y',
-            'þ' => 'th',
-            'ÿ' => 'y',
-            // Latin symbols
-            '©' => '(c)',
-            // Greek
-            'Α' => 'A',
-            'Β' => 'B',
-            'Γ' => 'G',
-            'Δ' => 'D',
-            'Ε' => 'E',
-            'Ζ' => 'Z',
-            'Η' => 'H',
-            'Θ' => '8',
-            'Ι' => 'I',
-            'Κ' => 'K',
-            'Λ' => 'L',
-            'Μ' => 'M',
-            'Ν' => 'N',
-            'Ξ' => '3',
-            'Ο' => 'O',
-            'Π' => 'P',
-            'Ρ' => 'R',
-            'Σ' => 'S',
-            'Τ' => 'T',
-            'Υ' => 'Y',
-            'Φ' => 'F',
-            'Χ' => 'X',
-            'Ψ' => 'PS',
-            'Ω' => 'W',
-            'Ά' => 'A',
-            'Έ' => 'E',
-            'Ί' => 'I',
-            'Ό' => 'O',
-            'Ύ' => 'Y',
-            'Ή' => 'H',
-            'Ώ' => 'W',
-            'Ϊ' => 'I',
-            'Ϋ' => 'Y',
-            'α' => 'a',
-            'β' => 'b',
-            'γ' => 'g',
-            'δ' => 'd',
-            'ε' => 'e',
-            'ζ' => 'z',
-            'η' => 'h',
-            'θ' => '8',
-            'ι' => 'i',
-            'κ' => 'k',
-            'λ' => 'l',
-            'μ' => 'm',
-            'ν' => 'n',
-            'ξ' => '3',
-            'ο' => 'o',
-            'π' => 'p',
-            'ρ' => 'r',
-            'σ' => 's',
-            'τ' => 't',
-            'υ' => 'y',
-            'φ' => 'f',
-            'χ' => 'x',
-            'ψ' => 'ps',
-            'ω' => 'w',
-            'ά' => 'a',
-            'έ' => 'e',
-            'ί' => 'i',
-            'ό' => 'o',
-            'ύ' => 'y',
-            'ή' => 'h',
-            'ώ' => 'w',
-            'ς' => 's',
-            'ϊ' => 'i',
-            'ΰ' => 'y',
-            'ϋ' => 'y',
-            'ΐ' => 'i',
-            // Turkish
-            'Ş' => 'S',
-            'İ' => 'I',
-            'Ç' => 'C',
-            'Ü' => 'U',
-            'Ö' => 'O',
-            'Ğ' => 'G',
-            'ş' => 's',
-            'ı' => 'i',
-            'ç' => 'c',
-            'ü' => 'u',
-            'ö' => 'o',
-            'ğ' => 'g',
-            // Russian
-            'А' => 'A',
-            'Б' => 'B',
-            'В' => 'V',
-            'Г' => 'G',
-            'Д' => 'D',
-            'Е' => 'E',
-            'Ё' => 'Yo',
-            'Ж' => 'Zh',
-            'З' => 'Z',
-            'И' => 'I',
-            'Й' => 'J',
-            'К' => 'K',
-            'Л' => 'L',
-            'М' => 'M',
-            'Н' => 'N',
-            'О' => 'O',
-            'П' => 'P',
-            'Р' => 'R',
-            'С' => 'S',
-            'Т' => 'T',
-            'У' => 'U',
-            'Ф' => 'F',
-            'Х' => 'H',
-            'Ц' => 'C',
-            'Ч' => 'Ch',
-            'Ш' => 'Sh',
-            'Щ' => 'Sh',
-            'Ъ' => '',
-            'Ы' => 'Y',
-            'Ь' => '',
-            'Э' => 'E',
-            'Ю' => 'Yu',
-            'Я' => 'Ya',
-            'а' => 'a',
-            'б' => 'b',
-            'в' => 'v',
-            'г' => 'g',
-            'д' => 'd',
-            'е' => 'e',
-            'ё' => 'yo',
-            'ж' => 'zh',
-            'з' => 'z',
-            'и' => 'i',
-            'й' => 'j',
-            'к' => 'k',
-            'л' => 'l',
-            'м' => 'm',
-            'н' => 'n',
-            'о' => 'o',
-            'п' => 'p',
-            'р' => 'r',
-            'с' => 's',
-            'т' => 't',
-            'у' => 'u',
-            'ф' => 'f',
-            'х' => 'h',
-            'ц' => 'c',
-            'ч' => 'ch',
-            'ш' => 'sh',
-            'щ' => 'sh',
-            'ъ' => '',
-            'ы' => 'y',
-            'ь' => '',
-            'э' => 'e',
-            'ю' => 'yu',
-            'я' => 'ya',
-            // Ukrainian
-            'Є' => 'Ye',
-            'І' => 'I',
-            'Ї' => 'Yi',
-            'Ґ' => 'G',
-            'є' => 'ye',
-            'і' => 'i',
-            'ї' => 'yi',
-            'ґ' => 'g',
-            // Czech
-            'Č' => 'C',
-            'Ď' => 'D',
-            'Ě' => 'E',
-            'Ň' => 'N',
-            'Ř' => 'R',
-            'Š' => 'S',
-            'Ť' => 'T',
-            'Ů' => 'U',
-            'Ž' => 'Z',
-            'č' => 'c',
-            'ď' => 'd',
-            'ě' => 'e',
-            'ň' => 'n',
-            'ř' => 'r',
-            'š' => 's',
-            'ť' => 't',
-            'ů' => 'u',
-            'ž' => 'z',
-            // Polish
-            'Ą' => 'A',
-            'Ć' => 'C',
-            'Ę' => 'e',
-            'Ł' => 'L',
-            'Ń' => 'N',
-            'Ó' => 'o',
-            'Ś' => 'S',
-            'Ź' => 'Z',
-            'Ż' => 'Z',
-            'ą' => 'a',
-            'ć' => 'c',
-            'ę' => 'e',
-            'ł' => 'l',
-            'ń' => 'n',
-            'ó' => 'o',
-            'ś' => 's',
-            'ź' => 'z',
-            'ż' => 'z',
-            // Latvian
-            'Ā' => 'A',
-            'Č' => 'C',
-            'Ē' => 'E',
-            'Ģ' => 'G',
-            'Ī' => 'i',
-            'Ķ' => 'k',
-            'Ļ' => 'L',
-            'Ņ' => 'N',
-            'Š' => 'S',
-            'Ū' => 'u',
-            'Ž' => 'Z',
-            'ā' => 'a',
-            'č' => 'c',
-            'ē' => 'e',
-            'ģ' => 'g',
-            'ī' => 'i',
-            'ķ' => 'k',
-            'ļ' => 'l',
-            'ņ' => 'n',
-            'š' => 's',
-            'ū' => 'u',
-            'ž' => 'z',
-        );
-
-        // Make custom replacements
-        $str = preg_replace(array_keys($options['replacements']), $options['replacements'], $str);
-
-        // Transliterate characters to ASCII
-        if ($options['transliterate']) {
-            $str = str_replace(array_keys($char_map), $char_map, $str);
-        }
-
-        // Replace non-alphanumeric characters with our delimiter
-        $str = preg_replace('/[^\p{L}\p{Nd}]+/u', $options['delimiter'], $str);
-
-        // Remove duplicate delimiters
-        $str = preg_replace('/(' . preg_quote($options['delimiter'], '/') . '){2,}/', '$1', $str);
-
-        // Truncate slug to max. characters
-        $str = mb_substr($str, 0, ($options['limit'] ? $options['limit'] : mb_strlen($str, 'UTF-8')), 'UTF-8');
-
-        // Remove delimiter from ends
-        $str = trim($str, $options['delimiter']);
-
-        return $options['lowercase'] ? mb_strtolower($str, 'UTF-8') : $str;
     }
 
     /**
@@ -1627,7 +1347,6 @@ class NinjaTablesAdmin
 
     public function getTablePreviewHtml()
     {
-        // sleep(3);
         $tableId = intval($_REQUEST['table_id']);
         $tableColumns = ninja_table_get_table_columns($tableId, 'public');
         $tableSettings = ninja_table_get_table_settings($tableId, 'public');
@@ -1638,6 +1357,11 @@ class NinjaTablesAdmin
                 'by_created_at');
         }
         $formatted_data = ninjaTablesGetTablesDataByID($tableId, $tableSettings['default_sorting'], true, 25);
+
+        if (count($formatted_data) > 25) {
+            $formatted_data = array_slice($formatted_data, 0, 25);
+        }
+
         echo self::loadView('public/views/table_inner_html', array(
             'table_columns' => $formattedColumns,
             'table_rows' => $formatted_data
@@ -1677,6 +1401,189 @@ class NinjaTablesAdmin
         $wpdb->query($sql);
         // Keep a flag on the options table that the
         // db is migrated to use for manual sorting.
-        add_option($option, true);
+        update_option($option, true);
     }
+
+    public function getFluentformForms()
+    {
+        if (function_exists('wpFluentForm')) {
+            wpFluentForm('FluentForm\App\Modules\Form\Form')->index();
+        }
+    }
+
+    public function createTableWithFluentFormDataSource()
+    {
+        $tableId = $_REQUEST['table_Id'];
+        $formId = $_REQUEST['form']['id'];
+
+        if (!$formId) {
+            // Validate Title
+            if (empty($title = sanitize_text_field($_REQUEST['post_title']))) {
+                $messages['title'] = __('The title field is required.', 'ninja-tables');
+            }
+        }
+
+        // Validate Columns
+        $fields = isset($_REQUEST['form']['fields']) ? $_REQUEST['form']['fields'] : array();
+        if (!($fields = ninja_tables_sanitize_array($fields))) {
+            $messages['fields'] = __('No fields were selected.', 'ninja-tables');
+        }
+
+        // If Validation failed
+        if (array_filter($messages)) {
+            wp_send_json_error(array('message' => $messages), 422);
+            wp_die();
+        }
+
+        $headers = array();
+        foreach ($fields as $field) {
+            $headers[] = reset(array_values($field));
+        }
+
+        $headers = $this->formatHeader($headers);
+
+        foreach ($headers as $key => $column) {
+            $columns[] = array(
+                'name' => $column,
+                'key' => $key,
+                'breakpoints' => null,
+                'data_type' => 'text',
+                'dateFormat' => null,
+                'header_html_content' => null,
+                'enable_html_content' => false,
+                'contentAlign' => null,
+                'textAlign' => null,
+                'original_name' => $column
+            );
+        }
+
+        if ($tableId) {
+            $oldColumns = get_post_meta($tableId, '_ninja_table_columns', true);
+            foreach ($columns as $key => $newColumn) {
+                foreach ($oldColumns as $oldColumn) {
+                    if ($oldColumn['original_name'] == $newColumn['original_name']) {
+                        $columns[$key] = $oldColumn;
+                    }
+                }
+            }
+
+            // Reset/Reorder array indices
+            $columns = array_values($columns);
+        } else {
+            $tableId = $this->saveTable();
+        }
+
+        update_post_meta($tableId, '_ninja_table_columns', $columns);
+        update_post_meta($tableId, '_ninja_tables_data_provider', 'fluent-form');
+        update_post_meta($tableId, '_ninja_tables_data_provider_ff_form_id', $formId);
+
+        wp_send_json_success(array('table_id' => $tableId, 'form_id' => $_REQUEST['form']['id']));
+    }
+
+    public function getAllAuthors()
+    {
+        $allUsers = get_users('orderby=post_count&order=DESC');
+
+        foreach ($allUsers as $key => $currentUser) {
+            if (in_array('subscriber', $currentUser->roles)) {
+                unset($allUsers[$key]);
+            } else {
+                $allUsers[$key] = $currentUser->data;
+            }
+        }
+
+        return $allUsers;
+    }
+
+    public function getAllPostTypes()
+    {
+        global $wpdb;
+
+        $authors = $this->getAllAuthors();
+        $postStatuses = ninjaTablesGetPostStatuses();
+        $post_fields = $wpdb->get_col("DESC {$wpdb->prefix}posts");
+        $post_types = array_diff(get_post_types(), ['ninja-table']);
+
+        foreach ($post_types as $type) {
+            $taxonomies = get_object_taxonomies($type);
+            $taxonomies = array_combine($taxonomies, $taxonomies);
+
+            foreach ($taxonomies as $taxonomy) {
+                $taxonomies[$taxonomy] = get_terms([
+                    'taxonomy' => $taxonomy,
+                    'hide_empty' => false,
+                ]);
+            }
+
+            $post_types[$type] = array(
+                'taxonomies' => $taxonomies,
+                'fields' => array_map(function ($taxonomy) use ($type) {
+                    return "{$type}.{$taxonomy}";
+                }, array_keys($taxonomies))
+            );
+        }
+
+        wp_send_json_success(
+            compact('post_fields', 'post_types', 'authors', 'postStatuses'), 200
+        );
+    }
+
+    public function installFluentForm()
+    {
+        if (!current_user_can('install_plugins')) {
+            wp_send_json_error(array(
+                'message' => __('You do not have permission to install a plugin, Please ask your administrator to install WP Fluent Form')
+            ), 423);
+            return;
+        }
+
+        if (is_multisite()) {
+            wp_send_json_error(array(
+                'message' => __('You are using wp multisite environment so please install WP FluentForm manually')
+            ), 423);
+            return;
+        }
+
+        $result = $this->install_plugin('fluentform', 'fluentform.php');
+        $status = !is_wp_error($result);
+
+        if ($status) {
+            wp_send_json_success(array(
+                'message' => __('WP Fluent Form successfully installed and activated, You are redirecting to WP Fluent Form Now'),
+                'redirect_url' => admin_url('admin.php?page=fluent_forms')
+            ), 200);
+            return;
+        } else {
+            wp_send_json_error(array(
+                'message' => __('There was an error to install the plugin. Please install the plugin manually.')
+            ), 423);
+            return;
+        }
+    }
+
+    public function install_plugin($slug, $file)
+    {
+        include_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+        include_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+        $plugin_basename = $slug . '/' . $file;
+
+        // if exists and not activated
+        if (file_exists(WP_PLUGIN_DIR . '/' . $plugin_basename)) {
+            return activate_plugin($plugin_basename);
+        }
+
+        // seems like the plugin doesn't exists. Download and activate it
+        $upgrader = new Plugin_Upgrader(new WP_Ajax_Upgrader_Skin());
+
+        $api = plugins_api('plugin_information', array('slug' => $slug, 'fields' => array('sections' => false)));
+        $result = $upgrader->install($api->download_link);
+
+        if (is_wp_error($result)) {
+            return $result;
+        }
+
+        return activate_plugin($plugin_basename);
+    }
+
 }
