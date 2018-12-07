@@ -8,22 +8,46 @@ class FluentFormProvider
 {
     public function boot()
     {
-        add_action('wp_ajax_ninja_tables_save_fluentform_table', array($this, 'saveTable'));
-        add_action('wp_ajax_ninja_tables_get_fluentforms', array($this, 'getFluentFormForms'));
+        add_action('wp_ajax_ninja_tables_get-fluentform-forms', array($this, 'getFluentformForms'));
+        add_action('wp_ajax_ninja-tables_get-fluentform-fields', array($this, 'getFluentformFields'));
+        add_action('wp_ajax_ninja_tables_save_fluentform_table', array($this, 'saveTable'), 10, 1);
+
         add_filter('ninja_tables_get_table_fluent-form', array($this, 'getTableSettings'));
         add_filter('ninja_tables_get_table_data_fluent-form', array($this, 'getTableData'), 10, 4);
         add_filter('ninja_tables_fetching_table_rows_fluent-form', array($this, 'data'), 10, 2);
     }
 
-    public function getFluentFormForms()
+    // TODO: Refactoring required.
+    // Must use exposed API from fluentform.
+    public function getFluentformForms()
+    {
+        if(!current_user_can(ninja_table_admin_role())) {
+            return;
+        }
+        if (function_exists('wpFluentForm')) {
+            $forms = wpFluent()->table('fluentform_forms')->select(array('id', 'title'))->get();
+            wp_send_json_success($forms, 200);
+            wp_die();
+        }
+    }
+
+    // TODO: Refactoring required.
+    // Must use exposed API from fluentform.
+    public function getFluentformFields()
     {
         if(!current_user_can(ninja_table_admin_role())) {
             return;
         }
 
-        if (function_exists('wpFluentForm')) {
-            wpFluentForm('FluentForm\App\Modules\Form\Form')->index();
+        $form = wpFluentForm('FluentForm\App\Modules\Form\Form');
+        $formFieldParser = wpFluentForm('FluentForm\App\Modules\Form\FormFieldsParser');
+
+        $inputs = $formFieldParser->getEntryInputs($form->fetchForm($_REQUEST['form_Id']));
+        foreach ($formFieldParser->getAdminLabels($form, $inputs) as $key => $value) {
+            $labels[] = array('name' => $key, 'label' => $value);
         }
+
+        wp_send_json_success($labels, 200);
     }
 
     public function saveTable()
@@ -36,9 +60,9 @@ class FluentFormProvider
         $tableId = $_REQUEST['table_Id'];
         $formId = $_REQUEST['form']['id'];
 
-        if (!$formId) {
+        if (!$tableId) {
             // Validate Title
-            if (empty( $_REQUEST['post_title'] ) ) {
+            if (empty($_REQUEST['post_title'])) {
                 $messages['title'] = __('The title field is required.', 'ninja-tables');
             }
         }
@@ -90,9 +114,11 @@ class FluentFormProvider
         update_post_meta($tableId, '_ninja_table_columns', $columns);
         update_post_meta($tableId, '_ninja_tables_data_provider', 'fluent-form');
         update_post_meta($tableId, '_ninja_tables_data_provider_ff_form_id', $formId);
+
         update_post_meta(
             $tableId, '_ninja_tables_data_provider_ff_entry_limit', $_REQUEST['form']['entry_limit']
         );
+
         update_post_meta(
             $tableId, '_ninja_tables_data_provider_ff_entry_status', $_REQUEST['form']['entry_status']
         );
@@ -126,6 +152,10 @@ class FluentFormProvider
     public function getTableData($data, $tableId, $perPage = -1, $offset = 0)
     {
         if (function_exists('wpFluentForm')) {
+
+            // we need this short-circuite to overwrite fluentform entry permissions
+            add_filter('fluentform_verify_user_permission_fluentform_entries_viewer', array($this, 'addEntryPermission'));
+
             $formId = get_post_meta($tableId, '_ninja_tables_data_provider_ff_form_id', true);
             $entries = wpFluentForm('FluentForm\App\Modules\Entries\Entries')->_getEntries(
                 intval($formId),
@@ -135,6 +165,10 @@ class FluentFormProvider
                 'all',
                 null
             );
+
+            // removing this short-circuite to overwrite fluentform entry permissions
+            remove_filter('fluentform_verify_user_permission_fluentform_entries_viewer', array($this, 'addEntryPermission'));
+
 
             $formattedEntries = array();
             foreach ($entries['submissions']['data'] as $key => $value) {
@@ -156,6 +190,8 @@ class FluentFormProvider
 
     public function data($data, $tableId)
     {
+        add_filter('fluentform_verify_user_permission_fluentform_entries_viewer', array($this, 'addEntryPermission'));
+
         if (!function_exists('wpFluentForm')) {
             return $data;
         }
@@ -179,6 +215,8 @@ class FluentFormProvider
         $entries = wpFluentForm('FluentForm\App\Modules\Entries\Entries')->_getEntries(
             intval($formId), -1, $entryLimit, $orderBy, $entryStatus, null
         );
+
+        remove_filter('fluentform_verify_user_permission_fluentform_entries_viewer', array($this, 'addEntryPermission'));
 
         $columns = array_map(function($column) {
             return $column['original_name'];
@@ -224,5 +262,9 @@ class FluentFormProvider
         } else {
             return 'DESC';
         }
+    }
+
+    public function addEntryPermission() {
+        return true;
     }
 }
