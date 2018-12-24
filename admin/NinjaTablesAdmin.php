@@ -224,15 +224,27 @@ class NinjaTablesAdmin
     {
         if (function_exists('wp_enqueue_editor')) {
             wp_enqueue_editor();
+        }
+        if (function_exists('wp_enqueue_media')) {
             wp_enqueue_media();
         }
 
         wp_enqueue_script(
-            $this->plugin_name,
-            plugin_dir_url(__DIR__) . "assets/js/ninja-tables-admin.js",
+            'ninja_table_boot',
+            plugin_dir_url(__DIR__) . "assets/js/ninja-tables-boot.js",
             array('jquery'),
             $this->version,
             false
+        );
+
+        do_action('ninja_tables_loaded_boot_script');
+
+        wp_enqueue_script(
+            $this->plugin_name,
+            plugin_dir_url(__DIR__) . "assets/js/ninja-tables-admin.".NINJA_TABLES_ASSET_VERSION.".js",
+            array('jquery'),
+            $this->version,
+            true
         );
 
         $fluentUrl = admin_url('plugin-install.php?s=FluentForm&tab=search&type=term');
@@ -300,6 +312,8 @@ class NinjaTablesAdmin
             'preview_required_scripts' => array(
                 plugin_dir_url(__DIR__) . "assets/css/ninjatables-public.css",
                 plugin_dir_url(__DIR__) . "public/libs/footable/js/footable.min.js",
+                plugin_dir_url(__DIR__) . "public/libs/moment/moment.min.js",
+                plugin_dir_url(__DIR__) . "assets/js/ninja-tables-footable.".NINJA_TABLES_ASSET_VERSION.".js",
             ),
             'activated_features' => apply_filters('ninja_table_activated_features', array(
                 'default_tables' => true,
@@ -324,7 +338,7 @@ class NinjaTablesAdmin
         if (!ninja_table_admin_role()) {
             return;
         }
-        
+
         $valid_routes = array(
             'get-all-tables' => 'getAllTables',
             'store-a-table' => 'storeTable',
@@ -338,14 +352,19 @@ class NinjaTablesAdmin
             'duplicate-table' => 'duplicateTable',
             'export-data' => 'exportData',
             'dismiss_fluent_suggest' => 'dismissPluginSuggest',
-            'save_custom_css' => 'saveCustomCSS',
+            'save_custom_css_js' => 'saveCustomCSSJS',
+            'get_custom_css_js' => 'getCustomCSSJS',
             'get_access_roles' => 'getAccessRoles',
             'get_table_preview_html' => 'getTablePreviewHtml',
             'set-external-data-source' => 'createTableWithExternalDataSource',
             'get_wp_post_types' => 'getAllPostTypes',
             'get_wp_post_authors' => 'getWPPostTypesAuthor',
             'save_wp_post_data_source' => 'createTableWithWPPostDataSource',
-            'install_fluent_form' => 'installFluentForm'
+            'install_fluent_form' => 'installFluentForm',
+            'get_default_settings' => 'getDefaultSettings',
+            'save_default_settings' => 'saveDefaultSettings',
+            'get_button_settings' => 'getButtonSettings',
+            'update_button_settings' => 'updateButtonSettings'
         );
 
         $importRoutes = array(
@@ -354,6 +373,7 @@ class NinjaTablesAdmin
             'import-table-from-plugin' => 'importTableFromPlugin',
             'get-tables-from-plugin' => 'getTablesFromPlugin',
         );
+
 
         $requested_route = $_REQUEST['target_action'];
         if (isset($valid_routes[$requested_route])) {
@@ -424,8 +444,14 @@ class NinjaTablesAdmin
             ), 423);
         }
 
+        $postId = intval($_REQUEST['tableId']);
+
+        if(isset($_REQUEST['table_caption'])) {
+            update_post_meta($postId, '_ninja_table_caption', sanitize_text_field($_REQUEST['table_caption']));
+        }
+
         wp_send_json(array(
-            'table_id' => $this->saveTable($postId = intval($_REQUEST['tableId'])),
+            'table_id' => $this->saveTable($postId),
             'message' => __('Table ' . ($postId ? 'updated' : 'created') . ' successfully.', 'ninja-tables')
         ), 200);
     }
@@ -445,33 +471,45 @@ class NinjaTablesAdmin
             $attributes['ID'] = $postId;
             wp_update_post($attributes);
         }
+        update_post_meta($postId, '_last_edited_by', get_current_user_id());
+        update_post_meta($postId, '_last_edited_time', date('Y-m-d H:i:s'));
 
         return $postId;
     }
 
-    public function saveCustomCSS()
+    public function saveCustomCSSJS()
     {
         $tableId = intval($_REQUEST['table_id']);
         $css = $_REQUEST['custom_css'];
+        $js = $_REQUEST['custom_js'];
         $css = wp_strip_all_tags($css);
+        $js = wp_unslash($js);
         update_post_meta($tableId, '_ninja_tables_custom_css', $css);
+        update_post_meta($tableId, '_ninja_tables_custom_js', $js);
 
         wp_send_json_success(array(
-            'message' => 'Custom CSS successfully saved'
+            'message' => 'Custom CSS and JS successfully saved'
+        ), 200);
+    }
+
+    public function getCustomCSSJS()
+    {
+        $tableId = intval($_REQUEST['table_id']);
+        wp_send_json_success(array(
+            'custom_css' => get_post_meta($tableId, '_ninja_tables_custom_css', true),
+            'custom_js' => get_post_meta($tableId, '_ninja_tables_custom_js', true),
         ), 200);
     }
 
     public function getTableSettings()
     {
         $table = get_post($tableID = intval($_REQUEST['table_id']));
-
         if (!$table || $table->post_type != 'ninja-table') {
             wp_send_json_error(array(
                 'message' => __('No Table Found'),
                 'route' => 'home'
             ), 423);
         }
-
         $provider = ninja_table_get_data_provider($table->ID);
 
         $table = apply_filters('ninja_tables_get_table_' . $provider, $table);
@@ -545,6 +583,9 @@ class NinjaTablesAdmin
 
         ninjaTablesClearTableDataCache($tableId);
 
+        update_post_meta($tableId, '_last_edited_by', get_current_user_id());
+        update_post_meta($tableId, '_last_edited_time', date('Y-m-d H:i:s'));
+
         wp_send_json(array(
             'message' => __('Successfully updated configuration.', 'ninja-tables'),
             'columns' => $tableColumns,
@@ -556,6 +597,10 @@ class NinjaTablesAdmin
     {
         $tableId = intval($_REQUEST['id']);
         $table = get_post($tableId);
+
+        if($table) {
+            $table->table_caption = get_post_meta($tableId, '_ninja_table_caption', true);
+        }
 
         wp_send_json(array(
             'data' => $table
@@ -718,6 +763,10 @@ class NinjaTablesAdmin
 
         ninjaTablesClearTableDataCache($tableId);
 
+        update_post_meta($tableId, '_last_edited_by', get_current_user_id());
+        update_post_meta($tableId, '_last_edited_time', date('Y-m-d H:i:s'));
+
+
         wp_send_json(array(
             'message' => __('Successfully saved the data.', 'ninja-tables'),
             'item' => array(
@@ -764,7 +813,7 @@ class NinjaTablesAdmin
 
         $tableSettings = ninja_table_get_table_settings($tableId, 'admin');
 
-        $data = ninjaTablesGetTablesDataByID($tableId);
+        $data = ninjaTablesGetTablesDataByID($tableId, $tableSettings['default_sorting'], true);
 
         if ($format == 'csv') {
 
@@ -798,11 +847,12 @@ class NinjaTablesAdmin
                     '_ninja_table_wpposts_ds_where' => get_post_meta($tableId, '_ninja_table_wpposts_ds_where', true),
                     '_ninja_table_wpposts_ds_post_types' => get_post_meta($tableId, '_ninja_table_wpposts_ds_post_types', true),
                     '_ninja_tables_data_provider_url' => get_post_meta($tableId, '_ninja_tables_data_provider_url', true),
-                    '_ninja_tables_data_provider_ff_form_id' => get_post_meta($tableId, '_ninja_tables_data_provider_url', true)
+                    '_ninja_tables_data_provider_ff_form_id' => get_post_meta($tableId, '_ninja_tables_data_provider_url', true),
+                    '_ninja_table_custom_filters' => get_post_meta($tableId, '_ninja_table_custom_filters', true),
+                    '_ninja_custom_filter_styling' => get_post_meta($tableId, '_ninja_custom_filter_styling', true)
                 ),
                 'rows' => $data,
             );
-
             $this->exportAsJSON($exportData, $fileName . '.json');
         }
     }
@@ -1130,7 +1180,7 @@ class NinjaTablesAdmin
             );
         }
 
-        if($post_types['private']) {
+        if ($post_types['private']) {
             $post_types = array_merge($post_types['public'], $post_types['private']);
         } else {
             $post_types = $post_types['public'];
@@ -1141,17 +1191,18 @@ class NinjaTablesAdmin
         );
     }
 
-    public function getWPPostTypesAuthor() {
+    public function getWPPostTypesAuthor()
+    {
         $authors = array();
-        if(isset($_REQUEST['post_types'])) {
+        if (isset($_REQUEST['post_types'])) {
             $postTypes = ninja_tables_sanitize_array($_REQUEST['post_types']);
-            if($postTypes) {
+            if ($postTypes) {
                 global $wpdb;
                 $postTypes = implode("','", $postTypes);
-                $authors = $wpdb->get_results("SELECT {$wpdb->prefix}users.ID, {$wpdb->prefix}users.display_name FROM {$wpdb->prefix}posts INNER JOIN {$wpdb->prefix}users ON {$wpdb->prefix}users.ID = {$wpdb->prefix}posts.post_author WHERE {$wpdb->prefix}posts.post_type IN ('".$postTypes."') GROUP BY {$wpdb->prefix}posts.post_author");
+                $authors = $wpdb->get_results("SELECT {$wpdb->prefix}users.ID, {$wpdb->prefix}users.display_name FROM {$wpdb->prefix}posts INNER JOIN {$wpdb->prefix}users ON {$wpdb->prefix}users.ID = {$wpdb->prefix}posts.post_author WHERE {$wpdb->prefix}posts.post_type IN ('" . $postTypes . "') GROUP BY {$wpdb->prefix}posts.post_author");
             }
         }
-       wp_send_json_success(array(
+        wp_send_json_success(array(
             'authors' => $authors
         ));
     }
@@ -1214,4 +1265,75 @@ class NinjaTablesAdmin
         return activate_plugin($plugin_basename);
     }
 
+    public function getDefaultSettings()
+    {
+        $settings = getDefaultNinjaTableSettings();
+        wp_send_json_success(array(
+            'default_settings' => $settings
+        ), 200);
+    }
+
+    public function saveDefaultSettings()
+    {
+        $settings = wp_unslash($_REQUEST['default_settings']);
+        update_option('_ninja_table_default_appearance_settings', $settings);
+        wp_send_json_success(array(
+            'message' => __('Settings successfully updated', 'ninja-tables')
+        ), 200);
+    }
+
+    public function getButtonSettings()
+    {
+        $tableId = absint($_REQUEST['table_id']);
+        $tableButtonDefaults = array(
+            'csv' => array(
+                'status' => 'no',
+                'label' => 'CSV',
+                'all_rows' => 'no',
+                'bg_color' => 'rgb(0,0,0)',
+                'text_color' => 'rgb(255,255,255)'
+            ),
+            'print' => array(
+                'status' => 'no',
+                'label' => 'Print',
+                'all_rows' => 'no',
+                'bg_color' => 'rgb(0,0,0)',
+                'text_color' => 'rgb(255,255,255)'
+            ),
+            'button_position' => 'after_search_box',
+            'button_alignment' => 'ninja_buttons_right'
+        );
+
+        $tableButtons = get_post_meta($tableId, '_ninja_custom_table_buttons', true);
+        if (!$tableButtons) {
+            $tableButtons = array();
+        }
+
+        $tableButtons = wp_parse_args($tableButtons, $tableButtonDefaults);
+
+        wp_send_json_success(array(
+            'button_settings' => $tableButtons
+        ));
+    }
+
+    public function updateButtonSettings()
+    {
+        $tableId = absint($_REQUEST['table_id']);
+        $buttonSettings = wp_unslash($_REQUEST['button_settings']);
+        update_post_meta($tableId, '_ninja_custom_table_buttons', $buttonSettings);
+        wp_send_json_success(array(
+            'message' => __('Settings successfully updated', 'ninja-tables')
+        ), 200);
+    }
+
+    public function add_plugin_action_links($links) {
+
+        if(!defined('NINJATABLESPRO')) {
+            $links[] = '<a style="color: green; font-weight: bold;" target="_blank" href="https://wpmanageninja.com/downloads/ninja-tables-pro-add-on/">Go Pro</a>';
+        }
+
+        $links[] = '<a href="'.admin_url('admin.php?page=ninja_tables#/').'">' . __( 'All Tables', 'ninja-tables' ) . '</a>';
+
+        return $links;
+    }
 }
