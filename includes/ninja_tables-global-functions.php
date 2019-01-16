@@ -137,7 +137,7 @@ if (!function_exists('ninja_table_is_in_production_mood')) {
 }
 
 
-function ninjaTablesGetTablesDataByID($tableId, $defaultSorting = false, $disableCache = false, $limit = false, $skip = false)
+function ninjaTablesGetTablesDataByID($tableId, $defaultSorting = false, $disableCache = false, $limit = false, $skip = false, $ownOnly = false)
 {
     $providerName = ninja_table_get_data_provider($tableId);
     $providerName = in_array($providerName, array('csv', 'google-csv')) ? 'csv' : $providerName;
@@ -148,7 +148,8 @@ function ninjaTablesGetTablesDataByID($tableId, $defaultSorting = false, $disabl
         $tableId,
         $defaultSorting,
         $limit,
-        $skip
+        $skip,
+        $ownOnly
     );
 }
 
@@ -698,6 +699,8 @@ function ninjaTableInsertDataToTable($tableId, $values, $header)
     $time = current_time('mysql');
     $headerCount = count($header);
 
+    $userId = get_current_user_id();
+
     foreach ($values as $item) {
         if ($headerCount == count($item)) {
             $itemTemp = array_combine($header, $item);
@@ -718,13 +721,19 @@ function ninjaTableInsertDataToTable($tableId, $values, $header)
         $data = array(
             'table_id' => $tableId,
             'attribute' => 'value',
+            'owner_id' => $userId,
             'value' => json_encode($itemTemp, JSON_UNESCAPED_UNICODE),
             'created_at' => $time,
             'updated_at' => $time
         );
+
         if(isset($item['position']) && defined('NINJAPROPLUGIN_VERSION')) {
             $data['position'] = $item['position'];
         }
         ninja_tables_DbTable()->insert($data);
     }
+}
+
+function ninjaTablePerChunk($table_id = false) {
+    return apply_filters('ninja_table_per_chunk', 4000, $table_id);
 }

@@ -71,7 +71,29 @@ class NinjaFooTable
      */
     private static function addCustomColorCSS($tableArray, $extra_css = '')
     {
-        $css_prefix = '#footable_' . $tableArray['table_id'];
+        $css = self::generateCustomColorCSS($tableArray, $extra_css);
+        if($css) {
+            add_action('ninja_tables_after_table_print', function () use ($css) {
+                echo $css;
+            });
+        }
+    }
+
+    private static function generateCustomColorCSS($tableArray, $extra_css = '') {
+        $tableId = intval($tableArray['table_id']);
+        $cellStyles = array();
+        $tableProvider = ninja_table_get_data_provider($tableId);
+        if($tableProvider == 'default' && get_option('_ninja_tables_settings_migration')) {
+            ob_start();
+            $cellStyles = ninja_tables_DbTable()
+                ->select(array('id', 'settings'))
+                ->where('table_id', $tableId)
+                ->whereNotNull('settings')
+                ->get();
+            $maybeError = ob_get_clean();
+        }
+
+        $css_prefix = '#footable_' . $tableId;
         $customColumnCss = '';
         if (defined('NINJATABLESPRO')) {
             $columns = ArrayHelper::get($tableArray, 'columns');
@@ -91,7 +113,7 @@ class NinjaFooTable
         }
 
         $colors = false;
-        $custom_css = get_post_meta($tableArray['table_id'], '_ninja_tables_custom_css', true);
+        $custom_css = get_post_meta($tableId, '_ninja_tables_custom_css', true);
 
         if (ArrayHelper::get($tableArray, 'settings.table_color_type') == 'custom_color'
             && defined('NINJATABLESPRO')
@@ -128,12 +150,12 @@ class NinjaFooTable
 
         $custom_css .= $extra_css . $customColumnCss;
 
-        if (!$colors && !$custom_css) {
+        if (!$colors && !$custom_css && !$cellStyles) {
             return;
         }
-        add_action('wp_footer', function () use ($custom_css, $colors, $css_prefix) {
-            include 'views/ninja_footable_css.php';
-        });
+        ob_start();
+        include 'views/ninja_footable_css.php';
+        return ob_get_clean();
     }
 
     private static function render($tableArray)
@@ -221,7 +243,6 @@ class NinjaFooTable
                     ? $column['decimalSeparator'] : '';
             }
 
-
             $formatted_columns[] = apply_filters(
                 'ninja_table_column_attributes', $formatted_column, $column, $table_id, $tableArray
             );
@@ -307,8 +328,11 @@ class NinjaFooTable
                 'stackable' => $isStackable,
                 'stacks_devices' => $stackDevices
             );
-            $extraStackClasses = implode(' ', ArrayHelper::get($settings, 'stacks_appearances', array()));
-            $table_classes .= ' '.$extraStackClasses;
+            $stackApearances = ArrayHelper::get($settings, 'stacks_appearances', array());
+            if(is_array($stackApearances) && $stackApearances) {
+                $extraStackClasses = implode(' ', $stackApearances);
+                $table_classes .= ' '.$extraStackClasses;
+            }
         }
 
         if (!$enableSearch) {
@@ -344,6 +368,7 @@ class NinjaFooTable
             'table_id' => $table_id,
             'title' => $table->post_title,
             'columns' => $formatted_columns,
+            'original_columns' => $columns,
             'settings' => $configSettings,
             'render_type' => $renderType,
             'custom_css' => $customCss,
@@ -351,7 +376,18 @@ class NinjaFooTable
             'table_version' => NINJA_TABLES_VERSION
         );
 
-        $table_vars = apply_filters('ninja_table_rendering_table_vars', $table_vars, $table_id);
+        $table_vars = apply_filters('ninja_table_rendering_table_vars', $table_vars, $table_id, $tableArray);
+
+
+        if($renderType == 'ajax_table') {
+            $totalSizeQuery = ninja_tables_DbTable()->where('table_id', $table_id);
+            $totalSizeQuery = apply_filters('ninja_tables_total_size_query', $totalSizeQuery, $table_vars);
+            $totalSize = $totalSizeQuery->count();
+            $perChunk = ninjaTablePerChunk($table_id);
+            if($totalSize > $perChunk) {
+                $table_vars['chunks'] = ceil($totalSize / $perChunk) - 1;
+            }
+        }
 
         self::addInlineVars(json_encode($table_vars, true), $table_id, $table_instance_name);
         $foo_table_attributes = self::getFootableAtrributes($table_id);
@@ -379,15 +415,20 @@ class NinjaFooTable
         $isDisableCache = true;
         $limitRows = ArrayHelper::get($table_vars, 'settings.limit_rows', false);
         $skipRows = ArrayHelper::get($table_vars, 'settings.skip_rows', false);
-
         $tableColumns = $table_vars['columns'];
+        $ownOnly = false;
+
+        if(ArrayHelper::get($table_vars, 'editing.own_data_only') == 'yes') {
+            $ownOnly = true;
+        }
 
         $formatted_data = ninjaTablesGetTablesDataByID(
                 $table->ID,
                 $table_vars['settings']['default_sorting'],
                 false,
                 $limitRows,
-                $skipRows
+                $skipRows,
+                $ownOnly
         );
 
         $tableHtml = self::loadView('public/views/table_inner_html', array(
