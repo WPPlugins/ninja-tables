@@ -1,0 +1,57 @@
+{
+    "name": "wpmanageninja/ninja-tables",
+    "type": "wordpress-plugin",
+    "description": "Ninja Tables - WordPress table builder plugin.",
+    "keywords": [
+        "WordPress",
+        "framework",
+        "WPFluent"
+    ],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Sheikh Heera",
+            "email": "heera.sheikh77@gmail.com"
+        }
+    ],
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/wpfluent/framework"
+        }
+    ],
+    "require": {
+        "wpfluent/framework": "^2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "NinjaTables\\App\\": "app/",
+            "NinjaTables\\Dev\\": "dev/",
+            "NinjaTables\\Framework\\": "vendor/wpfluent/framework/src/WPFluent"
+        },
+        "classmap": [
+            "database/"
+        ],
+        "files": []
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-master": "2.0.x-dev"
+        },
+        "wpfluent": {
+            "namespace": {
+                "current": "NinjaTables"
+            }
+        }
+    },
+    "scripts": {
+        "post-install-cmd": [
+            "NinjaTables\\Dev\\ComposerScript::postInstall"
+        ],
+        "post-update-cmd": [
+            "NinjaTables\\Dev\\ComposerScript::postUpdate"
+        ]
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
